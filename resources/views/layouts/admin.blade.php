@@ -44,6 +44,7 @@
                 @endphp
                 <a href="{{ route('admin.dashboard') }}" class="{{ $r->routeIs('admin.dashboard') ? 'bg-white/10 text-[#FFD700]' : 'text-slate-300 hover:bg-white/5' }} block rounded-lg px-3 py-2">{{ __('Dashboard') }}</a>
                 <a href="{{ route('admin.orders.index') }}" class="{{ $r->routeIs('admin.orders.*') ? 'bg-white/10 text-[#FFD700]' : 'text-slate-300 hover:bg-white/5' }} block rounded-lg px-3 py-2">{{ __('Orders') }}</a>
+                <a href="{{ route('admin.momo-payments.index') }}" class="{{ $r->routeIs('admin.momo-payments.*') ? 'bg-white/10 text-[#FFD700]' : 'text-slate-300 hover:bg-white/5' }} block rounded-lg px-3 py-2">{{ __('MoMo payments') }}</a>
                 <a href="{{ route('admin.users.index', ['role' => \App\Models\Role::SLUG_AGENT]) }}" class="{{ $agentsNav ? 'bg-white/10 text-[#FFD700]' : 'text-slate-300 hover:bg-white/5' }} block rounded-lg px-3 py-2">{{ __('Agents') }}</a>
                 <a href="{{ route('admin.users.index', ['role' => \App\Models\Role::SLUG_BUYER]) }}" class="{{ $buyersNav ? 'bg-white/10 text-[#FFD700]' : 'text-slate-300 hover:bg-white/5' }} block rounded-lg px-3 py-2">{{ __('Buyers') }}</a>
                 <a href="{{ route('admin.bundles.index') }}" class="{{ $r->routeIs('admin.bundles.*') ? 'bg-white/10 text-[#FFD700]' : 'text-slate-300 hover:bg-white/5' }} block rounded-lg px-3 py-2">{{ __('Bundles') }}</a>

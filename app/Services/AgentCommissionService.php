@@ -99,7 +99,7 @@ class AgentCommissionService
 
     public function creditOnSent(Order $order): void
     {
-        if ($order->payment_method !== 'paystack' || $order->agent_id === null) {
+        if (! in_array($order->payment_method, ['paystack', 'momo'], true) || $order->agent_id === null) {
             return;
         }
 

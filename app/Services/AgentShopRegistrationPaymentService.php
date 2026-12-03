@@ -156,4 +156,33 @@ class AgentShopRegistrationPaymentService
             $this->notificationService->notifySuppliersNewAgentPendingApproval($user);
         });
     }
+
+    /**
+     * After admin verifies a MoMo registration receipt: same outcome as successful Paystack payment.
+     */
+    public function completeFromMomoSubmission(User $agent): void
+    {
+        DB::transaction(function () use ($agent): void {
+            /** @var User $user */
+            $user = User::query()->whereKey($agent->id)->lockForUpdate()->firstOrFail();
+            $user->loadMissing('role');
+
+            if ($user->role?->slug !== Role::SLUG_AGENT) {
+                throw new RuntimeException('MoMo registration payment does not match an agent account.');
+            }
+
+            if ($user->status === 'pending') {
+                return;
+            }
+
+            if ($user->status !== 'pending_payment') {
+                throw new RuntimeException(__('This agent is not waiting for registration payment.'));
+            }
+
+            $user->status = 'pending';
+            $user->save();
+
+            $this->notificationService->notifySuppliersNewAgentPendingApproval($user);
+        });
+    }
 }

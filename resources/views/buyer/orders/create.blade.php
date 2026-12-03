@@ -19,8 +19,10 @@
                 isAgentShopBuyer: @json($isAgentShopBuyer),
                 requiresPaystack: @json($requiresPaystack),
                 canUseWallet: @json($canUseWallet),
+                paystackEnabled: @json($paystackEnabled),
+                requiresExternalCheckout: @json($requiresExternalCheckout),
                 walletCutoff: {{ json_encode((float) $walletCutoff) }},
-                paymentMethod: '{{ $requiresPaystack ? 'paystack' : 'wallet' }}',
+                paymentMethod: '{{ ($requiresExternalCheckout && ! $paystackEnabled) ? 'momo' : ($requiresPaystack && $paystackEnabled ? 'paystack' : 'wallet') }}',
                 rows: [],
                 confirm: false,
                 submitting: false,
@@ -109,7 +111,10 @@
                     return !this.requiresPaystack && this.canUseWallet && this.hasBalance();
                 },
                 canPayWithPaystack() {
-                    return this.isAgentShopBuyer && this.totalPrice() > 0 && this.allRowsValid();
+                    return this.paystackEnabled && this.isAgentShopBuyer && this.totalPrice() > 0 && this.allRowsValid();
+                },
+                canPayWithMomo() {
+                    return !this.paystackEnabled && this.isAgentShopBuyer && this.totalPrice() > 0 && this.allRowsValid();
                 },
                 phoneOk(p) {
                     return /^0[235][0-9]{8}$/.test(String(p || ''));
@@ -134,9 +139,17 @@
                 canSubmitPaystack() {
                     return this.confirm && this.canPayWithPaystack();
                 },
+                canSubmitMomo() {
+                    return this.confirm && this.canPayWithMomo();
+                },
                 onFormSubmit(event) {
                     if (this.paymentMethod === 'paystack') {
                         if (!this.canSubmitPaystack()) {
+                            event.preventDefault();
+                            return;
+                        }
+                    } else if (this.paymentMethod === 'momo') {
+                        if (!this.canSubmitMomo()) {
                             event.preventDefault();
                             return;
                         }
@@ -159,7 +172,7 @@
                 </div>
             @endif
 
-            <form method="post" action="{{ route('buyer.orders.store') }}" class="space-y-8" @submit="onFormSubmit($event)">
+            <form method="post" action="{{ route('buyer.orders.store') }}" enctype="multipart/form-data" class="space-y-8" @submit="onFormSubmit($event)">
                 @csrf
                 <input type="hidden" name="payment_method" :value="paymentMethod" />
 
@@ -267,20 +280,52 @@
                         </div>
                     </dl>
 
-                    <template x-if="isAgentShopBuyer && requiresPaystack">
+                    <template x-if="isAgentShopBuyer && requiresPaystack && paystackEnabled">
                         <p class="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">{{ __('Your wallet can no longer be used for orders. Each purchase is paid with Paystack.') }}</p>
                     </template>
 
-                    <template x-if="isAgentShopBuyer && !requiresPaystack && canUseWallet">
+                    <template x-if="isAgentShopBuyer && requiresPaystack && !paystackEnabled">
+                        <p class="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">{{ __('Your wallet can no longer be used for orders. Pay with Mobile Money and upload your receipt below.') }}</p>
+                    </template>
+
+                    <template x-if="isAgentShopBuyer && !requiresPaystack && canUseWallet && paystackEnabled">
                         <p class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">{{ __('You may still pay from wallet while your balance stays above :cutoff GHS. After that, Paystack is required for every order.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
                     </template>
 
-                    <template x-if="!requiresPaystack && !hasBalance() && totalPrice() > 0 && canUseWallet">
+                    <template x-if="isAgentShopBuyer && !requiresPaystack && canUseWallet && !paystackEnabled">
+                        <p class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">{{ __('You may still pay from wallet while your balance stays above :cutoff GHS. After that, pay with Mobile Money and upload your receipt.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
+                    </template>
+
+                    <template x-if="!requiresPaystack && !hasBalance() && totalPrice() > 0 && canUseWallet && paystackEnabled">
                         <p class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{{ __('Insufficient balance for this total. Ask your agent to credit your wallet, or pay with Paystack.') }}</p>
                     </template>
 
-                    <template x-if="!requiresPaystack && !canUseWallet && isAgentShopBuyer && totalPrice() > 0">
+                    <template x-if="!requiresPaystack && !hasBalance() && totalPrice() > 0 && canUseWallet && !paystackEnabled">
+                        <p class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{{ __('Insufficient balance for this total. Ask your agent to credit your wallet, or pay with Mobile Money below.') }}</p>
+                    </template>
+
+                    <template x-if="!requiresPaystack && !canUseWallet && isAgentShopBuyer && totalPrice() > 0 && paystackEnabled">
                         <p class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{{ __('Your wallet balance is at or below :cutoff GHS. Pay with Paystack for this order.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
+                    </template>
+
+                    <template x-if="!requiresPaystack && !canUseWallet && isAgentShopBuyer && totalPrice() > 0 && !paystackEnabled">
+                        <p class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{{ __('Your wallet balance is at or below :cutoff GHS. Pay with Mobile Money for this order.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
+                    </template>
+
+                    <template x-if="isAgentShopBuyer && !paystackEnabled && totalPrice() > 0">
+                        <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-50">
+                            <p class="font-semibold text-emerald-200">{{ __('Pay with Mobile Money') }}</p>
+                            @if ($manualMomoNumber)
+                                <p class="mt-2 text-lg font-mono font-bold text-white">{{ $manualMomoNumber }}</p>
+                            @endif
+                            <p class="mt-2 text-slate-200">{{ $momoPaymentCaution }}</p>
+                            <p class="mt-2 text-xs text-slate-400">{{ __('Reference: use your username') }} <span class="font-mono text-white">{{ auth()->user()->username }}</span></p>
+                            <label class="mt-4 block">
+                                <span class="mb-1 block text-slate-300">{{ __('Upload payment screenshot') }}</span>
+                                <input type="file" name="momo_receipt" accept="image/*" x-bind:required="paymentMethod === 'momo'" class="w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFD700]/20 file:px-3 file:py-2 file:text-[#FFD700]" />
+                            </label>
+                            @error('momo_receipt')<p class="mt-1 text-red-300">{{ $message }}</p>@enderror
+                        </div>
                     </template>
 
                     <template x-if="totalPrice() <= 0">
@@ -301,9 +346,13 @@
                         <span x-text="submitting && paymentMethod === 'wallet' ? '{{ __('Placing…') }}' : (rows.length > 1 ? '{{ __('Pay from wallet') }}' : '{{ __('Place order from wallet') }}')"></span>
                     </button>
 
-                    <button type="submit" x-show="isAgentShopBuyer" @click="paymentMethod = 'paystack'" :disabled="!canSubmitPaystack() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-[#FFD700] bg-transparent px-6 py-3 text-sm font-bold text-[#FFD700] disabled:opacity-40">
+                    <button type="submit" x-show="isAgentShopBuyer && paystackEnabled" @click="paymentMethod = 'paystack'" :disabled="!canSubmitPaystack() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-[#FFD700] bg-transparent px-6 py-3 text-sm font-bold text-[#FFD700] disabled:opacity-40">
                         <svg x-show="submitting && paymentMethod === 'paystack'" class="size-5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                         <span x-text="submitting && paymentMethod === 'paystack' ? '{{ __('Redirecting…') }}' : '{{ __('Pay with Paystack') }}'"></span>
+                    </button>
+
+                    <button type="submit" x-show="isAgentShopBuyer && !paystackEnabled" @click="paymentMethod = 'momo'" :disabled="!canSubmitMomo() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-emerald-400 bg-emerald-500/10 px-6 py-3 text-sm font-bold text-emerald-200 disabled:opacity-40">
+                        <span x-text="submitting && paymentMethod === 'momo' ? '{{ __('Submitting…') }}' : '{{ __('Submit MoMo receipt') }}'"></span>
                     </button>
 
                     <button type="submit" x-show="!isAgentShopBuyer" @click="paymentMethod = 'wallet'" :disabled="!canSubmitWallet() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg bg-[#FFD700] px-6 py-3 text-sm font-bold text-[#1A1A2E] disabled:opacity-40">

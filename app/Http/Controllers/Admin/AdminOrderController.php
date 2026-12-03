@@ -45,7 +45,7 @@ class AdminOrderController extends Controller
     {
         $this->assertOrderVisibleToSupplier($order);
 
-        $order->load(['user', 'agent', 'bundlePackage', 'fulfillmentApiProfile']);
+        $order->load(['user', 'agent', 'bundlePackage', 'fulfillmentApiProfile', 'momoPaymentSubmission']);
 
         $histories = $order->orderStatusHistories()->with('changedBy')->orderBy('id')->get();
 
@@ -153,6 +153,10 @@ class AdminOrderController extends Controller
     public function dispatchToProvider(Request $request, Order $order): RedirectResponse
     {
         $this->assertOrderVisibleToSupplier($order);
+
+        if ($order->awaitsMomoVerification()) {
+            return back()->with('error', __('Verify the Mobile Money payment before dispatching to the provider.'));
+        }
 
         $result = $this->dataPackageFulfillmentService->dispatchAfterOrderPlaced($order->fresh(['bundlePackage']));
 

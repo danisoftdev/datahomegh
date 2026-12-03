@@ -36,10 +36,18 @@
                                     <p class="mt-3 text-slate-400">{{ __('Your agent has not published a MoMo number yet. Contact them for payment details.') }}</p>
                                 @endif
                             </div>
-                        @else
+                        @elseif (! empty($paystackTopupEnabled))
                             <button type="button" onclick="document.getElementById('topup-panel')?.classList.toggle('hidden')" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-dark shadow-md hover:brightness-105">
                                 {{ __('Add funds') }}
                             </button>
+                        @else
+                            <div class="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+                                <p class="font-semibold text-amber-200">{{ __('Paystack top-up is off') }}</p>
+                                <p class="mt-2">{{ __('Send mobile money to the platform number below, then contact the administrator to credit your wallet.') }}</p>
+                                @if (! empty($platformMomoNumber))
+                                    <p class="mt-2 font-mono text-lg font-bold text-white">{{ $platformMomoNumber }}</p>
+                                @endif
+                            </div>
                         @endif
                     @endif
                     <a href="#ledger" class="rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-slate-200 hover:bg-white/5">{{ __('View history') }}</a>
@@ -47,7 +55,7 @@
             </div>
         </div>
 
-        @if ($wallet !== null && ! $wallet->is_frozen && ! auth()->user()->wallet_frozen && empty($fundsViaAgent))
+        @if ($wallet !== null && ! $wallet->is_frozen && ! auth()->user()->wallet_frozen && empty($fundsViaAgent) && ! empty($paystackTopupEnabled))
             <div id="topup-panel" class="hidden rounded-2xl border border-white/10 bg-navy/80 p-6 shadow-xl backdrop-blur-sm">
                 <h2 class="text-lg font-semibold text-white">{{ __('Top up via Paystack') }}</h2>
                 <p class="mt-1 text-sm text-slate-400">{{ __('Amount between 1 and 10,000 GHS.') }}</p>

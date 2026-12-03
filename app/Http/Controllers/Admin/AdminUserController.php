@@ -140,6 +140,7 @@ class AdminUserController extends Controller
         $ledger = $user->walletLedgers()->orderByDesc('id')->paginate(15, ['*'], 'ledger_page');
 
         $registrationTransaction = null;
+        $registrationMomoSubmission = null;
         if ($user->role?->slug === Role::SLUG_AGENT) {
             $registrationTransaction = PaystackTransaction::query()
                 ->where('user_id', $user->id)
@@ -147,6 +148,12 @@ class AdminUserController extends Controller
                 ->get()
                 ->first(fn (PaystackTransaction $txn): bool => PaystackPaymentPurpose::storedKind($txn) === PaystackPaymentPurpose::AGENT_SHOP_REGISTRATION
                     || ($txn->status === 'pending' && $user->status === 'pending_payment'));
+
+            $registrationMomoSubmission = \App\Models\MomoPaymentSubmission::query()
+                ->where('user_id', $user->id)
+                ->where('purpose', \App\Models\MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION)
+                ->latest()
+                ->first();
         }
 
         return view('admin.users.show', [
@@ -154,7 +161,24 @@ class AdminUserController extends Controller
             'orders' => $orders,
             'ledger' => $ledger,
             'registrationTransaction' => $registrationTransaction,
+            'registrationMomoSubmission' => $registrationMomoSubmission,
         ]);
+    }
+
+    public function updateAgentMomoNumber(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($user->role?->slug === Role::SLUG_AGENT, 404);
+
+        $validated = $request->validate([
+            'momo_number' => ['nullable', 'string', 'regex:/^0\d{9}$/'],
+        ]);
+
+        $user->momo_number = filled($validated['momo_number'] ?? null)
+            ? trim((string) $validated['momo_number'])
+            : null;
+        $user->save();
+
+        return back()->with('status', __('Agent MoMo number updated. Buyers linked to this agent will see it when Paystack is off.'));
     }
 
     public function confirmRegistrationPayment(Request $request, User $user): RedirectResponse
@@ -214,7 +238,7 @@ class AdminUserController extends Controller
 
         if ($user->status !== 'pending') {
             if ($user->status === 'pending_payment') {
-                return back()->with('error', __('This agent has not finished paying the shop link registration fee. They move to pending approval only after Paystack confirms payment.'));
+                return back()->with('error', __('This agent has not finished paying the shop link registration fee. Verify their Paystack or MoMo receipt first — status becomes pending only after payment is confirmed.'));
             }
 
             if ($user->status === 'active') {

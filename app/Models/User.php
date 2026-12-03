@@ -48,6 +48,7 @@ class User extends Authenticatable
         'name',
         'email',
         'phone',
+        'momo_number',
         'password',
         'role_id',
         'agent_id',

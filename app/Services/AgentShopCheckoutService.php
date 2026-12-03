@@ -7,6 +7,7 @@ use App\Models\PaystackTransaction;
 use App\Models\User;
 use App\Support\AgentShopBuyerPolicy;
 use App\Support\PaystackPaymentPurpose;
+use App\Support\PaystackPlatformPolicy;
 use App\Support\PaystackVerifyAmount;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -45,6 +46,10 @@ class AgentShopCheckoutService
      */
     public function initializePaystackCheckout(User $buyer, array $lines): array
     {
+        if (! PaystackPlatformPolicy::isEnabled()) {
+            throw new InvalidArgumentException(__('Paystack checkout is disabled. Pay with Mobile Money and upload your receipt.'));
+        }
+
         if (! $this->isAgentShopBuyer($buyer)) {
             throw new InvalidArgumentException('Paystack checkout is only for buyers linked to an agent shop.');
         }

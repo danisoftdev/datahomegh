@@ -11,6 +11,8 @@ use App\Services\AgentShopRegistrationPaymentService;
 use App\Services\PaystackService;
 use App\Services\WalletService;
 use App\Support\PaystackChargeMetadata;
+use App\Support\AgentMomoNumber;
+use App\Support\PaystackPlatformPolicy;
 use App\Support\PaystackPaymentPurpose;
 use App\Support\PaystackVerifyAmount;
 use App\Support\TransactionReceipt;
@@ -45,7 +47,7 @@ class WalletController extends Controller
         $fundsViaAgent = $user->fundsWalletViaAgent();
         $agentMomoNumber = null;
         if ($fundsViaAgent && $user->agent !== null) {
-            $agentMomoNumber = trim((string) ($user->agent->whatsapp_number ?: $user->agent->phone ?: '')) ?: null;
+            $agentMomoNumber = AgentMomoNumber::forAgent($user->agent);
         }
 
         return view('wallet.index', [
@@ -54,6 +56,8 @@ class WalletController extends Controller
             'fundsViaAgent' => $fundsViaAgent,
             'agentMomoNumber' => $agentMomoNumber,
             'agentShopName' => $user->agent?->shop_name ?? $user->agent?->name,
+            'paystackTopupEnabled' => PaystackPlatformPolicy::isEnabled(),
+            'platformMomoNumber' => PaystackPlatformPolicy::manualMomoNumber(),
         ]);
     }
 
@@ -69,6 +73,15 @@ class WalletController extends Controller
             return back()->withErrors([
                 'amount' => __('Paystack top-up is not available for buyers linked to an agent. Send mobile money to your agent using the number on your wallet page, put your username in the reference, then your agent will credit your wallet.'),
             ]);
+        }
+
+        if (! PaystackPlatformPolicy::isEnabled()) {
+            $number = PaystackPlatformPolicy::manualMomoNumber();
+            $message = $number
+                ? __('Paystack top-up is disabled. Send MoMo to :number and contact the administrator to credit your wallet.', ['number' => $number])
+                : __('Paystack top-up is disabled. Contact the administrator to add funds to your wallet.');
+
+            return back()->withErrors(['amount' => $message]);
         }
 
         try {
