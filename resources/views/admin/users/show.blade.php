@@ -45,6 +45,18 @@
                     @endif
                 </dd></div>
                 <div><dt class="text-slate-500">{{ __('Phone') }}</dt><dd>{{ $user->phone }}</dd></div>
+                @if ($user->role?->slug === \App\Models\Role::SLUG_AGENT)
+                    <div class="sm:col-span-2">
+                        <form method="post" action="{{ route('admin.users.momo-number', $user) }}" class="mt-2 flex flex-wrap items-end gap-3">
+                            @csrf
+                            @method('PATCH')
+                            <h3 class="w-full text-sm font-semibold text-[#FFD700]">{{ __('Buyer MoMo number (Paystack off)') }}</h3>
+                            <p class="w-full text-xs text-slate-500">{{ __('Buyers linked to this agent pay this number and upload a receipt when Paystack is disabled.') }}</p>
+                            <input type="text" name="momo_number" value="{{ old('momo_number', $user->momo_number) }}" placeholder="0XXXXXXXXX" class="min-w-48 rounded-lg border border-white/10 bg-[#16213E] px-3 py-2 text-sm text-white" />
+                            <button type="submit" class="rounded-lg bg-[#FFD700] px-4 py-2 text-sm font-semibold text-[#1A1A2E]">{{ __('Save MoMo number') }}</button>
+                        </form>
+                    </div>
+                @endif
                 <div><dt class="text-slate-500">{{ __('Role') }}</dt><dd>{{ $user->role?->name }} ({{ $user->role?->slug }})</dd></div>
                 <div><dt class="text-slate-500">{{ __('Status') }}</dt><dd>{{ $user->status }}</dd></div>
                 <div><dt class="text-slate-500">{{ __('Shop name') }}</dt><dd>{{ $user->shop_name ?? '—' }}</dd></div>
@@ -79,7 +91,15 @@
                             <div><dt class="text-slate-500">{{ __('Amount recorded') }}</dt><dd>{{ number_format((float) $registrationTransaction->amount, 2) }} GHS</dd></div>
                         @endif
                     </dl>
-                    @if (in_array($user->status, ['pending_payment', 'pending'], true) && $registrationTransaction?->status !== 'success')
+                    @if ($registrationMomoSubmission)
+                        <div class="mt-3 rounded-lg border border-white/10 bg-black/20 p-3 text-sm">
+                            <p class="text-slate-300">
+                                {{ __('MoMo receipt') }} · {{ ucfirst($registrationMomoSubmission->status) }}
+                                · <a href="{{ route('admin.momo-payments.show', $registrationMomoSubmission) }}" class="text-[#FFD700] hover:underline">{{ __('Review') }}</a>
+                            </p>
+                        </div>
+                    @endif
+                    @if (in_array($user->status, ['pending_payment', 'pending'], true) && $registrationTransaction?->status !== 'success' && \App\Support\PaystackPlatformPolicy::isEnabled())
                         <form method="post" action="{{ route('admin.users.confirm-registration-payment', $user) }}" class="mt-4 flex flex-wrap items-end gap-3">
                             @csrf
                             <div class="min-w-48 flex-1">
@@ -102,7 +122,11 @@
 
             <div class="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-6">
                 @if ($user->role?->slug === \App\Models\Role::SLUG_AGENT && $user->status === 'pending_payment')
-                    <p class="mb-2 w-full text-xs text-amber-200">{{ __('Waiting for Paystack to confirm the registration fee. If the agent already paid, use “Verify payment with Paystack” above or ask them to open the return link from Paystack.') }}</p>
+                    <p class="mb-2 w-full text-xs text-amber-200">
+                        {{ \App\Support\PaystackPlatformPolicy::isEnabled()
+                            ? __('Waiting for Paystack to confirm the registration fee. If the agent already paid, use “Verify payment with Paystack” above or ask them to open the return link from Paystack.')
+                            : __('Waiting for MoMo registration payment. Review their receipt under MoMo payments, then approve the agent when status becomes pending.') }}
+                    </p>
                 @endif
                 @if ($user->role?->slug === \App\Models\Role::SLUG_AGENT && in_array($user->status, ['pending', 'pending_payment'], true))
                     <form method="post" action="{{ route('admin.users.decline-agent', $user) }}" onsubmit="return confirm(@json(__('Decline this agent application? They will not be able to sign in.')))">

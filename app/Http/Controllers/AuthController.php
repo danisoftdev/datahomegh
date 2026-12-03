@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PaystackTransaction;
 use App\Models\PlatformSetting;
+use App\Support\PaystackPlatformPolicy;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Wallet;
@@ -175,6 +176,24 @@ class AuthController extends Controller
                     ->withInput();
             }
 
+            if (! PaystackPlatformPolicy::isEnabled()) {
+                if (PaystackPlatformPolicy::manualMomoNumber() === null) {
+                    $user->forceDelete();
+
+                    return back()
+                        ->withErrors([
+                            'registration' => __('Mobile Money number is not configured yet. Please try again later or contact support.'),
+                        ])
+                        ->withInput();
+                }
+
+                $request->session()->put('agent_shop_registration_momo', [
+                    'user_id' => $user->id,
+                ]);
+
+                return redirect()->route('register.agent-fee.momo');
+            }
+
             try {
                 $init = $this->paystackService->initializePayment($user, (float) $feeGhs, [
                     'callback_url' => route('register.agent-fee.callback', [], true),
@@ -268,8 +287,12 @@ class AuthController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
+            $message = PaystackPlatformPolicy::isEnabled()
+                ? __('Complete your shop link registration payment on Paystack, or register again. Your application is not submitted for approval until payment succeeds.')
+                : __('Complete your registration fee by sending MoMo and uploading your receipt on the registration payment page. Your application is not submitted for approval until an administrator verifies payment.');
+
             return back()->withErrors([
-                'username' => __('Complete your shop link registration payment on Paystack, or register again. Your application is not submitted for approval until payment succeeds.'),
+                'username' => $message,
             ])->onlyInput('username');
         }
 

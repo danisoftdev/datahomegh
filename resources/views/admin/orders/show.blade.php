@@ -4,6 +4,14 @@
 @section('heading', __('Order') . ' #' . $order->id)
 
 @section('content')
+    @if ($order->awaitsMomoVerification())
+        <div class="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+            {{ __('MoMo payment awaiting verification.') }}
+            @if ($order->momoPaymentSubmission)
+                <a href="{{ route('admin.momo-payments.show', $order->momoPaymentSubmission) }}" class="ml-2 font-semibold text-[#FFD700] hover:underline">{{ __('Review receipt') }}</a>
+            @endif
+        </div>
+    @endif
     <div class="mb-6 flex flex-wrap gap-4">
         <a href="{{ route('admin.orders.index', request()->query()) }}" class="text-sm text-[#FFD700] hover:underline">← {{ __('Orders') }}</a>
     </div>
@@ -14,7 +22,7 @@
                 <div><dt class="text-slate-500">{{ __('Status') }}</dt><dd class="font-medium text-white">{{ $order->status }}</dd></div>
                 <div><dt class="text-slate-500">{{ __('Amount') }}</dt><dd class="text-[#FFD700]">{{ number_format((float) $order->amount, 2) }} GHS</dd></div>
                 <div><dt class="text-slate-500">{{ __('Payment') }}</dt><dd class="text-white">{{ strtoupper((string) ($order->payment_method ?? 'wallet')) }}</dd></div>
-                @if ($order->payment_method === 'paystack' && $order->agent_id)
+                @if (in_array($order->payment_method, ['paystack', 'momo'], true) && $order->agent_id)
                     <div><dt class="text-slate-500">{{ __('Agent commission') }}</dt>
                         <dd class="text-white">
                             {{ number_format((float) ($order->agent_commission_amount ?? 0), 2) }} GHS

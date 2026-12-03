@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\PaystackPlatformPolicy;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -24,6 +25,10 @@ class PaystackService
      */
     public function initializePayment(User $user, float|string $amount, array $options = []): array
     {
+        if (! PaystackPlatformPolicy::isEnabled()) {
+            throw new RuntimeException(__('Paystack payments are currently disabled. Use Mobile Money and upload your receipt instead.'));
+        }
+
         if ($this->secretKey === '') {
             throw new RuntimeException('Paystack secret key is not configured.');
         }

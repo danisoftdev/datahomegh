@@ -60,4 +60,38 @@ final class AgentShopBuyerPolicy
     {
         return self::isAgentShopBuyer($buyer) && ! $buyer->paystack_checkout_only;
     }
+
+    /**
+     * Agent-shop buyer must use Paystack or manual MoMo (not wallet).
+     */
+    public static function requiresExternalCheckout(User $buyer): bool
+    {
+        if (! self::isAgentShopBuyer($buyer)) {
+            return false;
+        }
+
+        if (self::requiresPaystackCheckout($buyer)) {
+            return true;
+        }
+
+        return ! self::canUseWalletCheckout($buyer);
+    }
+
+    public static function externalCheckoutRequiredMessage(): string
+    {
+        if (PaystackPlatformPolicy::isEnabled()) {
+            return __('Your account must pay with Paystack for each order.');
+        }
+
+        return __('Your account must pay with Mobile Money for each order. Upload your payment receipt after sending.');
+    }
+
+    public static function walletTooLowForCheckoutMessage(): string
+    {
+        if (PaystackPlatformPolicy::isEnabled()) {
+            return __('Your wallet balance is too low. Pay with Paystack for your next order.');
+        }
+
+        return __('Your wallet balance is too low. Pay with Mobile Money and upload your receipt for your next order.');
+    }
 }

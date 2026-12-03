@@ -86,6 +86,26 @@
         </div>
 
         <div class="space-y-4 rounded-xl border border-white/10 bg-[#16213E]/80 p-6">
+            <h2 class="text-lg font-semibold text-[#FFD700]">{{ __('Payments (Paystack & MoMo)') }}</h2>
+            <p class="text-xs text-slate-500">{{ __('When Paystack is off: agent registration fees and platform wallet top-ups use this MoMo number; buyers linked to an agent use the MoMo number set on each agent profile.') }}</p>
+            <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/20 px-4 py-3">
+                <input type="hidden" name="paystack_payments_enabled" value="0" />
+                <input type="checkbox" name="paystack_payments_enabled" value="1" @checked($paystackPaymentsEnabled) class="size-4 rounded border-white/20 text-[#FFD700]" />
+                <span class="text-sm text-slate-200">{{ __('Paystack payments enabled (wallet top-up, agent registration, agent-shop Paystack checkout)') }}</span>
+            </label>
+            <div>
+                <label class="mb-1 block text-sm text-slate-400">{{ __('MoMo number (when Paystack is off)') }}</label>
+                <input type="text" name="manual_momo_number" value="{{ $manualMomoNumber }}" placeholder="0XXXXXXXXX" class="w-full max-w-xs rounded-lg border border-white/10 bg-[#1A1A2E] px-3 py-2 text-white" />
+                @error('manual_momo_number')<p class="mt-1 text-sm text-red-400">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-sm text-slate-400">{{ __('Payment caution message (optional)') }}</label>
+                <textarea name="manual_momo_payment_caution" rows="3" class="w-full rounded-lg border border-white/10 bg-[#1A1A2E] px-3 py-2 text-white" placeholder="{{ __('Pay only to this number and upload your receipt…') }}">{{ $manualMomoCaution }}</textarea>
+                @error('manual_momo_payment_caution')<p class="mt-1 text-sm text-red-400">{{ $message }}</p>@enderror
+            </div>
+        </div>
+
+        <div class="space-y-4 rounded-xl border border-white/10 bg-[#16213E]/80 p-6">
             <h2 class="text-lg font-semibold text-[#FFD700]">{{ __('Agent self-registration') }}</h2>
             <p class="text-xs text-slate-500">{{ __('Buyers who choose “Agent” on the public registration form must pay this amount through Paystack before their application is sent to you for approval. Leave blank to disable new agent sign-ups until you set a fee.') }}</p>
             <div>

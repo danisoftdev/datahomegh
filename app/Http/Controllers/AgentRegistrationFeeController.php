@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\PaystackTransaction;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\AgentShopRegistrationPaymentService;
+use App\Services\MomoCheckoutService;
 use App\Services\PaystackService;
+use App\Support\PaystackPlatformPolicy;
 use App\Support\PaystackChargeMetadata;
 use App\Support\PaystackPaymentPurpose;
 use App\Support\PaystackVerifyAmount;
@@ -21,11 +24,80 @@ class AgentRegistrationFeeController extends Controller
     public function __construct(
         private readonly PaystackService $paystackService,
         private readonly AgentShopRegistrationPaymentService $registrationPaymentService,
+        private readonly MomoCheckoutService $momoCheckoutService,
     ) {}
 
     public function showConfirmForm(): View
     {
-        return view('auth.confirm-agent-registration-payment');
+        return view('auth.confirm-agent-registration-payment', [
+            'paystackEnabled' => PaystackPlatformPolicy::isEnabled(),
+        ]);
+    }
+
+    public function showMomoForm(Request $request): View|RedirectResponse
+    {
+        $session = $request->session()->get('agent_shop_registration_momo');
+        $userId = is_array($session) ? (int) ($session['user_id'] ?? 0) : 0;
+
+        if ($userId <= 0) {
+            return redirect()->route('register')->withErrors([
+                'registration' => __('Start agent registration again to pay with Mobile Money.'),
+            ]);
+        }
+
+        $agent = User::query()->find($userId);
+        if ($agent === null || $agent->status !== 'pending_payment') {
+            $request->session()->forget('agent_shop_registration_momo');
+
+            return redirect()->route('login')->withErrors([
+                'username' => __('This registration session is no longer valid.'),
+            ]);
+        }
+
+        $fee = PlatformSetting::agentShopRegistrationFeeGhs();
+
+        return view('auth.agent-registration-momo', [
+            'agent' => $agent,
+            'feeGhs' => $fee,
+            'momoNumber' => PaystackPlatformPolicy::manualMomoNumber(),
+            'caution' => PaystackPlatformPolicy::paymentCaution(),
+        ]);
+    }
+
+    public function submitMomoReceipt(Request $request): RedirectResponse
+    {
+        $session = $request->session()->get('agent_shop_registration_momo');
+        $userId = is_array($session) ? (int) ($session['user_id'] ?? 0) : 0;
+
+        if ($userId <= 0) {
+            return redirect()->route('register')->withErrors([
+                'registration' => __('Start agent registration again to pay with Mobile Money.'),
+            ]);
+        }
+
+        $agent = User::query()->find($userId);
+        if ($agent === null || $agent->status !== 'pending_payment') {
+            $request->session()->forget('agent_shop_registration_momo');
+
+            return redirect()->route('login');
+        }
+
+        $request->validate([
+            'momo_receipt' => ['required', 'image', 'max:5120'],
+        ]);
+
+        try {
+            $this->momoCheckoutService->submitAgentRegistrationReceipt($agent, $request->file('momo_receipt'));
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['momo_receipt' => $e->getMessage()]);
+        }
+
+        $request->session()->forget('agent_shop_registration_momo');
+
+        return redirect()->route('login')->with([
+            'status' => __('Receipt submitted. We will review your payment and email you when your application can be approved.'),
+            'agent_reserved_code' => $agent->shop_slug,
+        ]);
     }
 
     public function callback(Request $request): RedirectResponse

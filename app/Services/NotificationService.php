@@ -227,6 +227,27 @@ class NotificationService
             });
     }
 
+    public function notifySuppliersMomoPaymentPending(\App\Models\MomoPaymentSubmission $submission): void
+    {
+        $submission->loadMissing('user');
+        $buyer = $submission->user?->username ?? '#'.$submission->user_id;
+        $title = match ($submission->purpose) {
+            \App\Models\MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION => 'Agent registration MoMo receipt',
+            default => 'MoMo payment awaiting verification',
+        };
+        $message = match ($submission->purpose) {
+            \App\Models\MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION => "{$buyer} submitted a registration fee receipt (".number_format((float) $submission->amount, 2).' GHS).',
+            default => "{$buyer} submitted a receipt for ".number_format((float) $submission->amount, 2).' GHS — review in admin.',
+        };
+
+        User::query()
+            ->whereHas('role', fn ($q) => $q->where('slug', Role::SLUG_SUPPLIER))
+            ->cursor()
+            ->each(function (User $supplier) use ($title, $message): void {
+                $this->notify($supplier->id, $title, $message, 'momo_payment_pending');
+            });
+    }
+
     public function notifySuppliersNewOrder(Order $order): void
     {
         $order->loadMissing(['user', 'bundlePackage']);

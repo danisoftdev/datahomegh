@@ -8,6 +8,12 @@ class PlatformSetting extends Model
 {
     public const KEY_AGENT_SHOP_REGISTRATION_FEE_GHS = 'agent_shop_registration_fee_ghs';
 
+    public const KEY_PAYSTACK_PAYMENTS_ENABLED = 'paystack_payments_enabled';
+
+    public const KEY_MANUAL_MOMO_NUMBER = 'manual_momo_number';
+
+    public const KEY_MANUAL_MOMO_CAUTION = 'manual_momo_payment_caution';
+
     protected $fillable = [
         'key',
         'value',

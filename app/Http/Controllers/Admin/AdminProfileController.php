@@ -21,12 +21,23 @@ class AdminProfileController extends Controller
 
         abort_unless($user->role?->slug === Role::SLUG_SUPPLIER, 403);
 
+        $paystackEnabled = (PlatformSetting::get(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '1') ?? '1') !== '0';
+
         return view('admin.profile.edit', [
             'user' => $user,
             'agentShopRegistrationFeeGhs' => (string) (old(
                 'agent_shop_registration_fee_ghs',
                 PlatformSetting::get(PlatformSetting::KEY_AGENT_SHOP_REGISTRATION_FEE_GHS, '') ?? ''
             )),
+            'paystackPaymentsEnabled' => (bool) old('paystack_payments_enabled', $paystackEnabled),
+            'manualMomoNumber' => (string) old(
+                'manual_momo_number',
+                PlatformSetting::get(PlatformSetting::KEY_MANUAL_MOMO_NUMBER, $user->phone) ?? ''
+            ),
+            'manualMomoCaution' => (string) old(
+                'manual_momo_payment_caution',
+                PlatformSetting::get(PlatformSetting::KEY_MANUAL_MOMO_CAUTION, '') ?? ''
+            ),
         ]);
     }
 
@@ -55,6 +66,9 @@ class AdminProfileController extends Controller
             'profile_picture' => ['nullable', 'image', 'max:5120'],
             'logo' => ['nullable', 'image', 'max:8192'],
             'agent_shop_registration_fee_ghs' => ['nullable', 'numeric', 'min:0.01', 'max:999999'],
+            'paystack_payments_enabled' => ['nullable', 'boolean'],
+            'manual_momo_number' => ['nullable', 'string', 'regex:/^0\d{9}$/'],
+            'manual_momo_payment_caution' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $user->username = $validated['username'];
@@ -96,6 +110,25 @@ class AdminProfileController extends Controller
                 PlatformSetting::KEY_AGENT_SHOP_REGISTRATION_FEE_GHS,
                 number_format((float) $feeRaw, 2, '.', ''),
             );
+        }
+
+        PlatformSetting::set(
+            PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED,
+            $request->boolean('paystack_payments_enabled') ? '1' : '0',
+        );
+
+        $momoNumber = trim((string) ($validated['manual_momo_number'] ?? ''));
+        if ($momoNumber === '') {
+            PlatformSetting::query()->where('key', PlatformSetting::KEY_MANUAL_MOMO_NUMBER)->delete();
+        } else {
+            PlatformSetting::set(PlatformSetting::KEY_MANUAL_MOMO_NUMBER, $momoNumber);
+        }
+
+        $momoCaution = trim((string) ($validated['manual_momo_payment_caution'] ?? ''));
+        if ($momoCaution === '') {
+            PlatformSetting::query()->where('key', PlatformSetting::KEY_MANUAL_MOMO_CAUTION)->delete();
+        } else {
+            PlatformSetting::set(PlatformSetting::KEY_MANUAL_MOMO_CAUTION, $momoCaution);
         }
 
         return redirect()->route('admin.profile.edit')->with('status', __('Account details updated.'));

@@ -19,6 +19,7 @@ class Order extends Model
         'amount',
         'payment_method',
         'paystack_reference',
+        'momo_payment_submission_id',
         'agent_cost_amount',
         'agent_commission_amount',
         'agent_commission_status',
@@ -61,6 +62,27 @@ class Order extends Model
     public function fulfillmentApiProfile(): BelongsTo
     {
         return $this->belongsTo(FulfillmentApiProfile::class);
+    }
+
+    public function momoPaymentSubmission(): BelongsTo
+    {
+        return $this->belongsTo(MomoPaymentSubmission::class);
+    }
+
+    public function awaitsMomoVerification(): bool
+    {
+        if ($this->payment_method !== 'momo' || $this->momo_payment_submission_id === null) {
+            return false;
+        }
+
+        if ($this->relationLoaded('momoPaymentSubmission')) {
+            return $this->momoPaymentSubmission?->isPending() ?? false;
+        }
+
+        return MomoPaymentSubmission::query()
+            ->whereKey($this->momo_payment_submission_id)
+            ->where('status', MomoPaymentSubmission::STATUS_PENDING)
+            ->exists();
     }
 
     public function orderStatusHistories(): HasMany

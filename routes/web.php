@@ -63,6 +63,10 @@ Route::middleware('guest')->group(function (): void {
         ->name('register.agent-fee.confirm-form');
     Route::match(['get', 'post'], '/register/agent-fee/callback', [AgentRegistrationFeeController::class, 'callback'])
         ->name('register.agent-fee.callback');
+    Route::get('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'showMomoForm'])
+        ->name('register.agent-fee.momo');
+    Route::post('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'submitMomoReceipt'])
+        ->name('register.agent-fee.momo.submit');
 
     Route::get('/login', [AuthController::class, 'showLoginForm'])
         ->name('login');
@@ -181,6 +185,11 @@ Route::middleware('auth')->group(function (): void {
         Route::get('profile/edit', [AdminProfileController::class, 'edit'])->name('profile.edit');
         Route::match(['put', 'patch'], 'profile', [AdminProfileController::class, 'update'])->name('profile.update');
 
+        Route::get('momo-payments', [\App\Http\Controllers\Admin\AdminMomoPaymentController::class, 'index'])->name('momo-payments.index');
+        Route::get('momo-payments/{momoPayment}', [\App\Http\Controllers\Admin\AdminMomoPaymentController::class, 'show'])->name('momo-payments.show');
+        Route::post('momo-payments/{momoPayment}/approve', [\App\Http\Controllers\Admin\AdminMomoPaymentController::class, 'approve'])->name('momo-payments.approve');
+        Route::post('momo-payments/{momoPayment}/reject', [\App\Http\Controllers\Admin\AdminMomoPaymentController::class, 'reject'])->name('momo-payments.reject');
+
         Route::get('orders/export', [AdminOrderController::class, 'export'])->name('orders.export');
         Route::get('orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::post('orders/bulk-update', [AdminOrderController::class, 'bulkUpdate'])->name('orders.bulk-update');
@@ -215,6 +224,8 @@ Route::middleware('auth')->group(function (): void {
         Route::post('users/{user}/wallet-debit', [AdminUserController::class, 'debitWallet'])->name('users.wallet-debit');
         Route::post('users/{user}/confirm-registration-payment', [AdminUserController::class, 'confirmRegistrationPayment'])
             ->name('users.confirm-registration-payment');
+        Route::patch('users/{user}/momo-number', [AdminUserController::class, 'updateAgentMomoNumber'])
+            ->name('users.momo-number');
 
         Route::resource('bundles', AdminBundleController::class)->except(['show']);
         Route::post('bundles/{bundle}/stock', [AdminBundleController::class, 'updateStock'])->name('bundles.stock');

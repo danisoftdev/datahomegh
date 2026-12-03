@@ -7,8 +7,11 @@ use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AgentShopCheckoutService;
+use App\Services\MomoCheckoutService;
 use App\Services\OrderService;
 use App\Support\AgentShopBuyerPolicy;
+use App\Support\AgentMomoNumber;
+use App\Support\PaystackPlatformPolicy;
 use App\Support\AfaRegistrationPayload;
 use App\Support\BundleCatalog;
 use App\Support\OrderCartItemsValidator;
@@ -24,6 +27,7 @@ class BuyerOrderController extends Controller
     public function __construct(
         private readonly OrderService $orderService,
         private readonly AgentShopCheckoutService $agentShopCheckoutService,
+        private readonly MomoCheckoutService $momoCheckoutService,
     ) {}
 
     public function index(Request $request): View
@@ -71,6 +75,12 @@ class BuyerOrderController extends Controller
         $isAgentShopBuyer = AgentShopBuyerPolicy::isAgentShopBuyer($user);
         $requiresPaystack = AgentShopBuyerPolicy::requiresPaystackCheckout($user);
         $canUseWallet = AgentShopBuyerPolicy::canUseWalletCheckout($user);
+        $paystackEnabled = PaystackPlatformPolicy::isEnabled();
+        $requiresExternalCheckout = AgentShopBuyerPolicy::requiresExternalCheckout($user);
+        $user->loadMissing('agent');
+        $checkoutMomoNumber = $isAgentShopBuyer
+            ? (AgentMomoNumber::forAgent($user->agent) ?? PaystackPlatformPolicy::manualMomoNumber())
+            : PaystackPlatformPolicy::manualMomoNumber();
 
         return view('buyer.orders.create', [
             'networks' => $networks,
@@ -86,6 +96,10 @@ class BuyerOrderController extends Controller
             'requiresPaystack' => $requiresPaystack,
             'canUseWallet' => $canUseWallet,
             'walletCutoff' => AgentShopBuyerPolicy::walletCutoffGhs(),
+            'paystackEnabled' => $paystackEnabled,
+            'requiresExternalCheckout' => $requiresExternalCheckout,
+            'manualMomoNumber' => $checkoutMomoNumber,
+            'momoPaymentCaution' => PaystackPlatformPolicy::paymentCaution(),
         ]);
     }
 
@@ -134,8 +148,12 @@ class BuyerOrderController extends Controller
         }
 
         try {
-            if ($this->shouldPayWithPaystack($request->user(), $request)) {
+            $channel = $this->resolveCheckoutChannel($request->user(), $request);
+            if ($channel === 'paystack') {
                 return $this->redirectToPaystackCheckout($request->user(), [$payload]);
+            }
+            if ($channel === 'momo') {
+                return $this->submitMomoCheckout($request, $request->user(), [$payload]);
             }
 
             $this->orderService->placeOrder($request->user()->id, $payload);
@@ -162,8 +180,12 @@ class BuyerOrderController extends Controller
         $lines = $result['lines'];
 
         try {
-            if ($this->shouldPayWithPaystack($user, $request)) {
+            $channel = $this->resolveCheckoutChannel($user, $request);
+            if ($channel === 'paystack') {
                 return $this->redirectToPaystackCheckout($user, $lines);
+            }
+            if ($channel === 'momo') {
+                return $this->submitMomoCheckout($request, $user, $lines);
             }
 
             $orders = $this->orderService->placeOrders($user->id, $lines);
@@ -210,7 +232,7 @@ class BuyerOrderController extends Controller
 
         return redirect()->route('buyer.orders.show', $order->fresh())->with(
             'status',
-            $order->payment_method === 'paystack'
+            in_array($order->payment_method, ['paystack', 'momo'], true)
                 ? __('Order cancelled.')
                 : __('Order cancelled. Your wallet was refunded automatically.')
         );
@@ -279,17 +301,59 @@ class BuyerOrderController extends Controller
         return redirect()->away($authorizationUrl);
     }
 
-    private function shouldPayWithPaystack(User $user, Request $request): bool
+    /**
+     * @return 'wallet'|'paystack'|'momo'
+     */
+    private function resolveCheckoutChannel(User $user, Request $request): string
     {
         if (! AgentShopBuyerPolicy::isAgentShopBuyer($user)) {
-            return false;
+            return 'wallet';
         }
 
-        if (AgentShopBuyerPolicy::requiresPaystackCheckout($user)) {
-            return true;
+        $wantsPaystack = AgentShopBuyerPolicy::requiresPaystackCheckout($user)
+            || $request->input('payment_method') === 'paystack'
+            || $request->input('payment_method') === 'momo'
+            || ! AgentShopBuyerPolicy::canUseWalletCheckout($user);
+
+        if (! $wantsPaystack) {
+            return 'wallet';
         }
 
-        return $request->input('payment_method') === 'paystack';
+        if (PaystackPlatformPolicy::isEnabled()) {
+            return 'paystack';
+        }
+
+        return 'momo';
+    }
+
+    /**
+     * @param  list<array{network: string, phone_number: string, bundle_package_id: int, afa_registration?: array<string, mixed>|null}>  $lines
+     */
+    private function submitMomoCheckout(Request $request, User $user, array $lines): RedirectResponse
+    {
+        $request->validate([
+            'momo_receipt' => ['required', 'image', 'max:5120'],
+        ]);
+
+        $user->loadMissing('agent');
+        $momoNumber = (string) (AgentMomoNumber::forAgent($user->agent) ?? PaystackPlatformPolicy::manualMomoNumber() ?? '');
+        if ($momoNumber === '') {
+            return back()->withInput()->withErrors([
+                'order' => __('Mobile Money number is not configured. Contact support.'),
+            ]);
+        }
+
+        try {
+            $this->momoCheckoutService->placeAgentShopOrderWithReceipt($user, $lines, $request->file('momo_receipt'));
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['order' => $e->getMessage()]);
+        }
+
+        $message = count($lines) > 1
+            ? __(':count orders submitted. We will process them after your MoMo payment is verified.', ['count' => count($lines)])
+            : __('Order submitted. We will process it after your MoMo payment is verified.');
+
+        return redirect()->route('buyer.orders.index')->with('status', $message);
     }
 
     public function repeatLast(Request $request): JsonResponse

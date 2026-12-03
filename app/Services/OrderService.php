@@ -41,7 +41,7 @@ class OrderService
      * Place multiple orders in one wallet checkout (one submit). Each line must include the recipient phone number.
      *
      * @param  list<array{network: string, phone_number: string, bundle_package_id: int, afa_registration?: array<string, mixed>|null}>  $lines
-     * @param  array{payment_method?: string, paystack_reference?: string|null, skip_wallet_debit?: bool}  $options
+     * @param  array{payment_method?: string, paystack_reference?: string|null, momo_payment_submission_id?: int|null, skip_wallet_debit?: bool, skip_fulfillment_dispatch?: bool}  $options
      * @return Collection<int, Order>
      */
     public function placeOrders(int $userId, array $lines, array $options = []): Collection
@@ -56,13 +56,19 @@ class OrderService
 
         $paymentMethod = (string) ($options['payment_method'] ?? 'wallet');
         $paystackReference = isset($options['paystack_reference']) ? (string) $options['paystack_reference'] : null;
+        $momoPaymentSubmissionId = isset($options['momo_payment_submission_id']) ? (int) $options['momo_payment_submission_id'] : null;
         $skipWalletDebit = (bool) ($options['skip_wallet_debit'] ?? false);
+        $skipFulfillmentDispatch = (bool) ($options['skip_fulfillment_dispatch'] ?? false);
 
         if ($paymentMethod === 'paystack' && ! $skipWalletDebit) {
             throw new InvalidArgumentException('Paystack orders must skip wallet debit.');
         }
 
-        $orders = DB::transaction(function () use ($userId, $lines, $paymentMethod, $paystackReference, $skipWalletDebit): Collection {
+        if ($paymentMethod === 'momo' && ! $skipWalletDebit) {
+            throw new InvalidArgumentException('MoMo orders must skip wallet debit.');
+        }
+
+        $orders = DB::transaction(function () use ($userId, $lines, $paymentMethod, $paystackReference, $momoPaymentSubmissionId, $skipWalletDebit): Collection {
             /** @var User $user */
             $user = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
 
@@ -82,17 +88,21 @@ class OrderService
 
             if ($paymentMethod === 'wallet' && AgentShopBuyerPolicy::isAgentShopBuyer($user)) {
                 if (AgentShopBuyerPolicy::requiresPaystackCheckout($user)) {
-                    throw new InvalidArgumentException(__('Your account must pay with Paystack for each order.'));
+                    throw new InvalidArgumentException(AgentShopBuyerPolicy::externalCheckoutRequiredMessage());
                 }
 
                 if (! AgentShopBuyerPolicy::canUseWalletCheckout($user)) {
-                    throw new InvalidArgumentException(__('Your wallet balance is too low. Pay with Paystack for your next order.'));
+                    throw new InvalidArgumentException(AgentShopBuyerPolicy::walletTooLowForCheckoutMessage());
                 }
             }
 
             if ($paymentMethod === 'wallet' && ! $skipWalletDebit) {
                 // wallet checkout continues below
-            } elseif ($paymentMethod !== 'paystack' || ! $skipWalletDebit) {
+            } elseif ($paymentMethod === 'paystack' && $skipWalletDebit) {
+                // paystack checkout continues below
+            } elseif ($paymentMethod === 'momo' && $skipWalletDebit) {
+                // momo checkout continues below
+            } else {
                 throw new InvalidArgumentException('Invalid checkout payment configuration.');
             }
 
@@ -176,7 +186,7 @@ class OrderService
                 $total = bcadd($total, $price, 2);
 
                 $commissionMeta = null;
-                if ($paymentMethod === 'paystack' && AgentShopBuyerPolicy::isAgentShopBuyer($user)) {
+                if (in_array($paymentMethod, ['paystack', 'momo'], true) && AgentShopBuyerPolicy::isAgentShopBuyer($user)) {
                     $commissionMeta = $this->agentCommissionService->calculateForAgentShopOrder($user, $bundle, $price);
                 }
 
@@ -210,6 +220,7 @@ class OrderService
                     'amount' => $row['price'],
                     'payment_method' => $paymentMethod,
                     'paystack_reference' => $paystackReference,
+                    'momo_payment_submission_id' => $momoPaymentSubmissionId,
                     'agent_cost_amount' => $row['commission_meta']['cost'] ?? null,
                     'agent_commission_amount' => $row['commission_meta']['commission'] ?? null,
                     'agent_commission_status' => $row['commission_meta'] !== null ? 'pending' : null,
@@ -267,8 +278,10 @@ class OrderService
             return $orders;
         });
 
-        foreach ($orders as $order) {
-            $this->dataPackageFulfillmentService->dispatchAfterOrderPlaced($order);
+        if (! $skipFulfillmentDispatch) {
+            foreach ($orders as $order) {
+                $this->dataPackageFulfillmentService->dispatchAfterOrderPlaced($order);
+            }
         }
 
         return $orders;
@@ -343,8 +356,12 @@ class OrderService
                 $this->assertStatusTransition($old, $newStatus);
             }
 
+            if ($order->awaitsMomoVerification() && in_array($newStatus, ['PROCESSING', 'SENT'], true)) {
+                throw new InvalidArgumentException(__('Verify the Mobile Money payment before fulfilling this order.'));
+            }
+
             if ($newStatus === 'REFUNDED') {
-                if ($order->payment_method !== 'paystack') {
+                if (! in_array($order->payment_method, ['paystack', 'momo'], true)) {
                     $this->walletService->credit(
                         $order->user_id,
                         (string) $order->amount,
