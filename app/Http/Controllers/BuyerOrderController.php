@@ -316,7 +316,6 @@ class BuyerOrderController extends Controller
             return 'wallet';
         }
 
-        $wantsPaystack = AgentShopBuyerPolicy::requiresPaystackCheckout($user)
         $method = (string) $request->input('payment_method');
         $paystackOn = PaystackPlatformPolicy::isEnabled();
         $momoOn = PaystackPlatformPolicy::momoPaymentsEnabled();
@@ -353,6 +352,7 @@ class BuyerOrderController extends Controller
         }
 
         throw new InvalidArgumentException(__('No payment method is available for this order. Contact support.'));
+    }
 
     /**
      * @param  list<array{network: string, phone_number: string, bundle_package_id: int, afa_registration?: array<string, mixed>|null}>  $lines
