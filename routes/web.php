@@ -167,7 +167,7 @@ Route::middleware('auth')->group(function (): void {
         // Route::post('orders/{order}/cancel', [BuyerOrderController::class, 'cancel'])->name('orders.cancel');
     });
 
-    Route::middleware(['auth', 'role:'.Role::SLUG_BUYER])->match(['get', 'post'], 'buyer/orders/paystack/callback', [BuyerOrderController::class, 'paystackCallback'])
+    Route::middleware('auth')->match(['get', 'post'], 'buyer/orders/paystack/callback', [BuyerOrderController::class, 'paystackCallback'])
         ->name('buyer.orders.paystack.callback');
 
     Route::middleware('role:'.Role::SLUG_BUYER)->get('/buyer/dashboard', fn () => redirect()->route('buyer.dashboard'));

@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\BundlePackage;
+use App\Models\MomoPaymentSubmission;
 use App\Models\Order;
+use App\Models\PlatformSetting;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Wallet;
@@ -38,6 +40,47 @@ class AgentCheckoutTest extends TestCase
         ]);
 
         return $agent;
+    }
+
+    public function test_agent_checkout_offers_momo_when_both_methods_are_on(): void
+    {
+        PlatformSetting::set(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '1');
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_PAYMENTS_ENABLED, '1');
+        PlatformSetting::set(PlatformSetting::KEY_MANUAL_MOMO_NUMBER, '0244999888');
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_AUTO_APPROVE_CLAIMS, '0');
+
+        $agent = $this->activeAgentWithWallet('0.00');
+        $bundle = BundlePackage::query()->create([
+            'agent_id' => null,
+            'network' => 'MTN',
+            'package_kind' => 'data',
+            'name' => 'Platform MTN',
+            'size_label' => '1GB',
+            'internal_cost' => '5.00',
+            'stock_count' => 10,
+            'is_available' => true,
+        ]);
+
+        $this->actingAs($agent)->get(route('agent.orders.create'))
+            ->assertOk()
+            ->assertSee('Pay with Paystack', false)
+            ->assertSee('Pay with Mobile Money', false);
+
+        $this->actingAs($agent)->post(route('agent.orders.store'), [
+            'confirm' => true,
+            'payment_method' => 'momo',
+            'momo_transaction_id' => 'AGENTMOMO99',
+            'items' => [
+                [
+                    'network' => 'MTN',
+                    'phone_number' => '0244123456',
+                    'bundle_package_id' => $bundle->id,
+                ],
+            ],
+        ])->assertRedirect(route('agent.orders.index'));
+
+        $this->assertSame('momo', Order::query()->where('user_id', $agent->id)->first()?->payment_method);
+        $this->assertSame(1, MomoPaymentSubmission::query()->where('momo_transaction_id', 'AGENTMOMO99')->count());
     }
 
     public function test_agent_batch_checkout_sets_agent_id_and_debits_wallet(): void

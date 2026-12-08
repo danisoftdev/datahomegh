@@ -16,6 +16,9 @@
             x-data="{
                 bundles: JSON.parse(document.getElementById('agent-order-cart-bundles').textContent),
                 walletBalance: {{ json_encode((float) $walletBalance) }},
+                paystackEnabled: @json($paystackEnabled),
+                momoEnabled: @json($momoEnabled),
+                paymentMethod: 'wallet',
                 rows: [],
                 confirm: false,
                 submitting: false,
@@ -120,10 +123,17 @@
                 canSubmit() {
                     return this.confirm && this.hasBalance() && this.allRowsValid() && !this.submitting;
                 },
+                canSubmitPaystack() {
+                    return this.confirm && this.paystackEnabled && this.totalPrice() > 0 && this.allRowsValid() && !this.submitting;
+                },
+                canSubmitMomo() {
+                    return this.confirm && this.momoEnabled && this.totalPrice() > 0 && this.allRowsValid() && !this.submitting;
+                },
             }"
             x-init="init()"
         >
-            <form method="post" action="{{ route('agent.orders.store') }}" @submit="if (!canSubmit()) { $event.preventDefault(); } else { submitting = true; }" class="space-y-8">
+            <form method="post" action="{{ route('agent.orders.store') }}" @submit="if (paymentMethod === 'paystack' ? !canSubmitPaystack() : (paymentMethod === 'momo' ? !canSubmitMomo() : !canSubmit())) { $event.preventDefault(); } else { submitting = true; }" class="space-y-8">
+                <input type="hidden" name="payment_method" :value="paymentMethod" />
                 @csrf
 
                 <div class="space-y-6">
@@ -247,10 +257,32 @@
                         <span class="text-sm text-slate-300">{{ __('I confirm these orders. Charges apply for the full total immediately. Each recipient number is correct for its bundle.') }}</span>
                     </label>
 
-                    <button type="submit" :disabled="!canSubmit()" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-6 py-3 text-sm font-bold text-[#0f0f1a] disabled:opacity-40">
-                        <svg x-show="submitting" class="size-5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                        <span x-text="submitting ? '{{ __('Placing…') }}' : (rows.length > 1 ? '{{ __('Pay & place all') }}' : '{{ __('Place order') }}')"></span>
-                    </button>
+                    <template x-if="momoEnabled && totalPrice() > 0">
+                        <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-50">
+                            <p class="font-semibold text-emerald-200">{{ __('Pay with Mobile Money') }}</p>
+                            @if (! empty($manualMomoNumber))
+                                <p class="mt-2 font-mono text-lg font-bold text-white">{{ $manualMomoNumber }}</p>
+                            @endif
+                            <p class="mt-2 text-slate-200">{{ $momoPaymentCaution }}</p>
+                            <label class="mt-4 block">
+                                <span class="mb-1 block text-slate-300">{{ __('MoMo Transaction ID') }}</span>
+                                <input type="text" name="momo_transaction_id" value="{{ old('momo_transaction_id') }}" autocomplete="off" x-bind:required="paymentMethod === 'momo'" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm text-white" placeholder="{{ __('From your payment SMS') }}" />
+                            </label>
+                            @error('momo_transaction_id')<p class="mt-1 text-red-300">{{ $message }}</p>@enderror
+                        </div>
+                    </template>
+
+                    <div class="flex flex-wrap gap-3">
+                        <button type="submit" @click="paymentMethod = 'wallet'" :disabled="!canSubmit()" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-6 py-3 text-sm font-bold text-[#0f0f1a] disabled:opacity-40">
+                            <span x-text="submitting && paymentMethod === 'wallet' ? '{{ __('Placing…') }}' : '{{ __('Pay from wallet') }}'"></span>
+                        </button>
+                        <button type="submit" x-show="paystackEnabled" @click="paymentMethod = 'paystack'" :disabled="!canSubmitPaystack()" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-[#FFD700] bg-transparent px-6 py-3 text-sm font-bold text-[#FFD700] disabled:opacity-40">
+                            <span x-text="submitting && paymentMethod === 'paystack' ? '{{ __('Redirecting…') }}' : '{{ __('Pay with Paystack') }}'"></span>
+                        </button>
+                        <button type="submit" x-show="momoEnabled" @click="paymentMethod = 'momo'" :disabled="!canSubmitMomo()" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-emerald-400 bg-emerald-500/10 px-6 py-3 text-sm font-bold text-emerald-200 disabled:opacity-40">
+                            <span x-text="submitting && paymentMethod === 'momo' ? '{{ __('Submitting…') }}' : '{{ __('Pay with Mobile Money') }}'"></span>
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>

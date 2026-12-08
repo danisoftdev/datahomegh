@@ -252,11 +252,14 @@ class BuyerOrderController extends Controller
             ?? ''
         );
 
+        $user = $request->user();
+        $createRoute = $this->checkoutCreateRoute($user);
+        $indexRoute = $this->checkoutIndexRoute($user);
+
         if ($reference === '') {
-            return redirect()->route('buyer.orders.create')->withErrors(['paystack' => __('Missing payment reference.')]);
+            return redirect()->route($createRoute)->withErrors(['paystack' => __('Missing payment reference.')]);
         }
 
-        $user = $request->user();
         if ($user === null) {
             return redirect()->route('login')->withErrors(['paystack' => __('Sign in to complete your order.')]);
         }
@@ -264,20 +267,34 @@ class BuyerOrderController extends Controller
         try {
             $verify = app(\App\Services\PaystackService::class)->verifyPayment($reference);
         } catch (\RuntimeException $e) {
-            return redirect()->route('buyer.orders.create')->withErrors(['paystack' => $e->getMessage()]);
+            return redirect()->route($createRoute)->withErrors(['paystack' => $e->getMessage()]);
         }
 
         if (strtolower((string) ($verify['status'] ?? '')) !== 'success') {
-            return redirect()->route('buyer.orders.create')->withErrors(['paystack' => __('Payment was not successful.')]);
+            return redirect()->route($createRoute)->withErrors(['paystack' => __('Payment was not successful.')]);
         }
 
         try {
             $this->agentShopCheckoutService->completePaystackCheckout((int) $user->id, $reference, $verify);
         } catch (\Throwable $e) {
-            return redirect()->route('buyer.orders.create')->withErrors(['paystack' => __('Could not place your order after payment. Contact support with reference :ref.', ['ref' => $reference])]);
+            return redirect()->route($createRoute)->withErrors(['paystack' => __('Could not place your order after payment. Contact support with reference :ref.', ['ref' => $reference])]);
         }
 
-        return redirect()->route('buyer.orders.index')->with('status', __('Payment successful. Your order was placed.'));
+        return redirect()->route($indexRoute)->with('status', __('Payment successful. Your order was placed.'));
+    }
+
+    private function checkoutCreateRoute(?User $user): string
+    {
+        return $user !== null && $user->canAccessAgentArea() && ! $user->isBuyer()
+            ? 'agent.orders.create'
+            : 'buyer.orders.create';
+    }
+
+    private function checkoutIndexRoute(?User $user): string
+    {
+        return $user !== null && $user->canAccessAgentArea() && ! $user->isBuyer()
+            ? 'agent.orders.index'
+            : 'buyer.orders.index';
     }
 
     /**
@@ -312,10 +329,6 @@ class BuyerOrderController extends Controller
      */
     private function resolveCheckoutChannel(User $user, Request $request): string
     {
-        if (! AgentShopBuyerPolicy::isAgentShopBuyer($user)) {
-            return 'wallet';
-        }
-
         $method = (string) $request->input('payment_method');
         $paystackOn = PaystackPlatformPolicy::isEnabled();
         $momoOn = PaystackPlatformPolicy::momoPaymentsEnabled();
@@ -334,6 +347,10 @@ class BuyerOrderController extends Controller
             }
 
             return 'momo';
+        }
+
+        if (! AgentShopBuyerPolicy::isAgentShopBuyer($user)) {
+            return 'wallet';
         }
 
         $needsExternal = AgentShopBuyerPolicy::requiresPaystackCheckout($user)

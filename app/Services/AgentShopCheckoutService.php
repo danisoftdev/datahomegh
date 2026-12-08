@@ -50,8 +50,8 @@ class AgentShopCheckoutService
             throw new InvalidArgumentException(__('Paystack checkout is turned off.'));
         }
 
-        if (! $this->isAgentShopBuyer($buyer)) {
-            throw new InvalidArgumentException('Paystack checkout is only for buyers linked to an agent shop.');
+        if (! $buyer->isBuyer() && ! $buyer->canAccessAgentArea()) {
+            throw new InvalidArgumentException(__('Paystack checkout is not available for this account.'));
         }
 
         $total = $this->orderService->estimateCheckoutTotal($buyer->id, $lines);

@@ -36,6 +36,20 @@ class MomoPaymentFlowTest extends TestCase
             ->assertSessionHasErrors('amount');
     }
 
+    public function test_wallet_shows_paystack_and_momo_when_both_enabled(): void
+    {
+        PlatformSetting::set(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '1');
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_PAYMENTS_ENABLED, '1');
+
+        $buyer = $this->platformBuyer();
+
+        $this->actingAs($buyer)->get(route('wallet.index'))
+            ->assertOk()
+            ->assertSee('Add funds with Paystack', false)
+            ->assertSee('Claim MoMo top-up', false)
+            ->assertSee('name="momo_transaction_id"', false);
+    }
+
     public function test_wallet_momo_claim_auto_credits_when_auto_approve_on(): void
     {
         PlatformSetting::set(PlatformSetting::KEY_MOMO_AUTO_APPROVE_CLAIMS, '1');

@@ -31,8 +31,8 @@ final class MomoCheckoutService
             throw new InvalidArgumentException(__('Mobile Money payments are turned off.'));
         }
 
-        if (! \App\Support\AgentShopBuyerPolicy::isAgentShopBuyer($buyer)) {
-            throw new InvalidArgumentException(__('Manual MoMo checkout is only for buyers linked to an agent shop.'));
+        if (! $buyer->isBuyer() && ! $buyer->canAccessAgentArea()) {
+            throw new InvalidArgumentException(__('Mobile Money checkout is not available for this account.'));
         }
 
         $total = $this->orderService->estimateCheckoutTotal($buyer->id, $lines);

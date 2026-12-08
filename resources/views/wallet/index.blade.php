@@ -57,7 +57,7 @@
             </div>
         </div>
 
-        @if ($wallet !== null && ! $wallet->is_frozen && ! auth()->user()->wallet_frozen && empty($fundsViaAgent) && empty($paystackTopupEnabled))
+        @if ($wallet !== null && ! $wallet->is_frozen && ! auth()->user()->wallet_frozen && empty($fundsViaAgent) && ! empty($momoTopupEnabled))
             <div id="momo-topup-panel" class="hidden rounded-2xl border border-white/10 bg-navy/80 p-6 shadow-xl backdrop-blur-sm">
                 <h2 class="text-lg font-semibold text-white">{{ __('Top up with Mobile Money') }}</h2>
                 <p class="mt-1 text-sm text-slate-400">{{ $momoPaymentCaution ?? __('Send MoMo, then enter the Transaction ID from your SMS.') }}</p>
