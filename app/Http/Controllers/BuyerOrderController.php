@@ -77,6 +77,7 @@ class BuyerOrderController extends Controller
         $requiresPaystack = AgentShopBuyerPolicy::requiresPaystackCheckout($user);
         $canUseWallet = AgentShopBuyerPolicy::canUseWalletCheckout($user);
         $paystackEnabled = PaystackPlatformPolicy::isEnabled();
+        $momoEnabled = PaystackPlatformPolicy::momoPaymentsEnabled();
         $requiresExternalCheckout = AgentShopBuyerPolicy::requiresExternalCheckout($user);
         $user->loadMissing('agent');
         $checkoutMomoNumber = $isAgentShopBuyer
@@ -98,9 +99,13 @@ class BuyerOrderController extends Controller
             'canUseWallet' => $canUseWallet,
             'walletCutoff' => AgentShopBuyerPolicy::walletCutoffGhs(),
             'paystackEnabled' => $paystackEnabled,
+            'momoEnabled' => $momoEnabled,
             'requiresExternalCheckout' => $requiresExternalCheckout,
             'manualMomoNumber' => $checkoutMomoNumber,
             'momoPaymentCaution' => PaystackPlatformPolicy::paymentCaution(),
+            'defaultPaymentMethod' => $requiresExternalCheckout
+                ? ($paystackEnabled ? 'paystack' : ($momoEnabled ? 'momo' : 'wallet'))
+                : 'wallet',
         ]);
     }
 
@@ -311,20 +316,42 @@ class BuyerOrderController extends Controller
             return 'wallet';
         }
 
-        $wantsPaystack = AgentShopBuyerPolicy::requiresPaystackCheckout($user)
-            || $request->input('payment_method') === 'paystack'
-            || $request->input('payment_method') === 'momo'
-            || ! AgentShopBuyerPolicy::canUseWalletCheckout($user);
+        $method = (string) $request->input('payment_method');
+        $paystackOn = PaystackPlatformPolicy::isEnabled();
+        $momoOn = PaystackPlatformPolicy::momoPaymentsEnabled();
 
-        if (! $wantsPaystack) {
-            return 'wallet';
-        }
+        if ($method === 'paystack') {
+            if (! $paystackOn) {
+                throw new InvalidArgumentException(__('Paystack is turned off. Choose another payment method.'));
+            }
 
-        if (PaystackPlatformPolicy::isEnabled()) {
             return 'paystack';
         }
 
-        return 'momo';
+        if ($method === 'momo') {
+            if (! $momoOn) {
+                throw new InvalidArgumentException(__('Mobile Money is turned off. Choose another payment method.'));
+            }
+
+            return 'momo';
+        }
+
+        $needsExternal = AgentShopBuyerPolicy::requiresPaystackCheckout($user)
+            || ! AgentShopBuyerPolicy::canUseWalletCheckout($user);
+
+        if (! $needsExternal) {
+            return 'wallet';
+        }
+
+        if ($paystackOn) {
+            return 'paystack';
+        }
+
+        if ($momoOn) {
+            return 'momo';
+        }
+
+        throw new InvalidArgumentException(__('No payment method is available for this order. Contact support.'));
     }
 
     /**

@@ -87,14 +87,19 @@
 
         <div class="space-y-4 rounded-xl border border-white/10 bg-[#16213E]/80 p-6">
             <h2 class="text-lg font-semibold text-[#FFD700]">{{ __('Payments (Paystack & MoMo)') }}</h2>
-            <p class="text-xs text-slate-500">{{ __('When Paystack is off: agent registration fees and platform wallet top-ups use this MoMo number; buyers linked to an agent use the MoMo number set on each agent profile.') }}</p>
+            <p class="text-xs text-slate-500">{{ __('Turn Paystack and Mobile Money on together so customers can choose. Turn either one off to hide that option. Agent-shop buyers pay the MoMo number on the agent profile; everyone else uses the platform number below.') }}</p>
             <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/20 px-4 py-3">
                 <input type="hidden" name="paystack_payments_enabled" value="0" />
                 <input type="checkbox" name="paystack_payments_enabled" value="1" @checked($paystackPaymentsEnabled) class="size-4 rounded border-white/20 text-[#FFD700]" />
-                <span class="text-sm text-slate-200">{{ __('Paystack payments enabled (wallet top-up, agent registration, agent-shop Paystack checkout)') }}</span>
+                <span class="text-sm text-slate-200">{{ __('Paystack payments enabled (wallet top-up, agent registration, agent-shop checkout)') }}</span>
+            </label>
+            <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/20 px-4 py-3">
+                <input type="hidden" name="momo_payments_enabled" value="0" />
+                <input type="checkbox" name="momo_payments_enabled" value="1" @checked($momoPaymentsEnabled) class="size-4 rounded border-white/20 text-[#FFD700]" />
+                <span class="text-sm text-slate-200">{{ __('Mobile Money payments enabled (wallet top-up, agent registration, agent-shop checkout)') }}</span>
             </label>
             <div>
-                <label class="mb-1 block text-sm text-slate-400">{{ __('MoMo number (when Paystack is off)') }}</label>
+                <label class="mb-1 block text-sm text-slate-400">{{ __('Platform MoMo number') }}</label>
                 <input type="text" name="manual_momo_number" value="{{ $manualMomoNumber }}" placeholder="0XXXXXXXXX" class="w-full max-w-xs rounded-lg border border-white/10 bg-[#1A1A2E] px-3 py-2 text-white" />
                 @error('manual_momo_number')<p class="mt-1 text-sm text-red-400">{{ $message }}</p>@enderror
             </div>

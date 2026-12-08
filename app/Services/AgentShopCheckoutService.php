@@ -47,7 +47,7 @@ class AgentShopCheckoutService
     public function initializePaystackCheckout(User $buyer, array $lines): array
     {
         if (! PaystackPlatformPolicy::isEnabled()) {
-            throw new InvalidArgumentException(__('Paystack checkout is disabled. Pay with Mobile Money and upload your receipt.'));
+            throw new InvalidArgumentException(__('Paystack checkout is turned off.'));
         }
 
         if (! $this->isAgentShopBuyer($buyer)) {

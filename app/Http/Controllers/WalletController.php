@@ -59,6 +59,7 @@ class WalletController extends Controller
             'agentMomoNumber' => $agentMomoNumber,
             'agentShopName' => $user->agent?->shop_name ?? $user->agent?->name,
             'paystackTopupEnabled' => PaystackPlatformPolicy::isEnabled(),
+            'momoTopupEnabled' => PaystackPlatformPolicy::momoPaymentsEnabled(),
             'platformMomoNumber' => PaystackPlatformPolicy::manualMomoNumber(),
             'momoPaymentCaution' => PaystackPlatformPolicy::paymentCaution(),
         ]);

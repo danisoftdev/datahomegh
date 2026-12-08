@@ -43,6 +43,10 @@ class AdminProfileController extends Controller
                 'momo_auto_approve_claims',
                 PaystackPlatformPolicy::autoApproveMomoClaims(),
             ),
+            'momoPaymentsEnabled' => (bool) old(
+                'momo_payments_enabled',
+                PaystackPlatformPolicy::momoPaymentsEnabled(),
+            ),
         ]);
     }
 

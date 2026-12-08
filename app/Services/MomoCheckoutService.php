@@ -27,6 +27,10 @@ final class MomoCheckoutService
      */
     public function placeAgentShopOrderWithClaim(User $buyer, array $lines, string $momoTransactionId): MomoPaymentSubmission
     {
+        if (! PaystackPlatformPolicy::momoPaymentsEnabled()) {
+            throw new InvalidArgumentException(__('Mobile Money payments are turned off.'));
+        }
+
         if (! \App\Support\AgentShopBuyerPolicy::isAgentShopBuyer($buyer)) {
             throw new InvalidArgumentException(__('Manual MoMo checkout is only for buyers linked to an agent shop.'));
         }
@@ -66,6 +70,10 @@ final class MomoCheckoutService
     public function submitAgentRegistrationClaim(User $agent, string $momoTransactionId): MomoPaymentSubmission
     {
         $agent->loadMissing('role');
+        if (! PaystackPlatformPolicy::momoPaymentsEnabled()) {
+            throw new InvalidArgumentException(__('Mobile Money payments are turned off.'));
+        }
+
         if ($agent->role?->slug !== Role::SLUG_AGENT || $agent->status !== 'pending_payment') {
             throw new InvalidArgumentException(__('This account is not awaiting agent registration payment.'));
         }
@@ -109,8 +117,8 @@ final class MomoCheckoutService
             throw new InvalidArgumentException(__('Use your agent’s MoMo number to fund your wallet.'));
         }
 
-        if (PaystackPlatformPolicy::isEnabled()) {
-            throw new InvalidArgumentException(__('Use Paystack to top up your wallet.'));
+        if (! PaystackPlatformPolicy::momoPaymentsEnabled()) {
+            throw new InvalidArgumentException(__('Mobile Money top-up is turned off.'));
         }
 
         $amount = number_format((float) $amountGhs, 2, '.', '');
