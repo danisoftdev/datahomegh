@@ -99,13 +99,14 @@ class BuyerOrderController extends Controller
             'canUseWallet' => $canUseWallet,
             'walletCutoff' => AgentShopBuyerPolicy::walletCutoffGhs(),
             'paystackEnabled' => $paystackEnabled,
+            'momoEnabled' => $momoEnabled,
             'requiresExternalCheckout' => $requiresExternalCheckout,
             'manualMomoNumber' => $checkoutMomoNumber,
             'momoPaymentCaution' => PaystackPlatformPolicy::paymentCaution(),
-        ]);
             'defaultPaymentMethod' => $requiresExternalCheckout
                 ? ($paystackEnabled ? 'paystack' : ($momoEnabled ? 'momo' : 'wallet'))
                 : 'wallet',
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
