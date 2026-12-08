@@ -112,10 +112,10 @@
                     return !this.requiresPaystack && this.canUseWallet && this.hasBalance();
                 },
                 canPayWithPaystack() {
-                    return this.paystackEnabled && this.isAgentShopBuyer && this.totalPrice() > 0 && this.allRowsValid();
+                    return this.paystackEnabled && this.totalPrice() > 0 && this.allRowsValid();
                 },
                 canPayWithMomo() {
-                    return !this.paystackEnabled && this.isAgentShopBuyer && this.totalPrice() > 0 && this.allRowsValid();
+                    return this.momoEnabled && this.totalPrice() > 0 && this.allRowsValid();
                 },
                 phoneOk(p) {
                     return /^0[235][0-9]{8}$/.test(String(p || ''));
@@ -317,7 +317,7 @@
                         <p class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{{ __('Your wallet balance is at or below :cutoff GHS. Pay with Mobile Money for this order.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
                     </template>
 
-                    <template x-if="momoEnabled && paymentMethod === 'momo' && totalPrice() > 0">
+                    <template x-if="momoEnabled && totalPrice() > 0">
                         <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-50">
                             <p class="font-semibold text-emerald-200">{{ __('Pay with Mobile Money') }}</p>
                             @if ($manualMomoNumber)
@@ -351,12 +351,12 @@
                         <span x-text="submitting && paymentMethod === 'wallet' ? '{{ __('Placing…') }}' : (rows.length > 1 ? '{{ __('Pay from wallet') }}' : '{{ __('Place order from wallet') }}')"></span>
                     </button>
 
-                    <button type="submit" x-show="isAgentShopBuyer && paystackEnabled" @click="paymentMethod = 'paystack'" :disabled="!canSubmitPaystack() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-[#FFD700] bg-transparent px-6 py-3 text-sm font-bold text-[#FFD700] disabled:opacity-40">
+                    <button type="submit" x-show="paystackEnabled" @click="paymentMethod = 'paystack'" :disabled="!canSubmitPaystack() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-[#FFD700] bg-transparent px-6 py-3 text-sm font-bold text-[#FFD700] disabled:opacity-40">
                         <svg x-show="submitting && paymentMethod === 'paystack'" class="size-5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                         <span x-text="submitting && paymentMethod === 'paystack' ? '{{ __('Redirecting…') }}' : '{{ __('Pay with Paystack') }}'"></span>
                     </button>
 
-                    <button type="submit" x-show="isAgentShopBuyer && momoEnabled" @click="paymentMethod = 'momo'" :disabled="!canSubmitMomo() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-emerald-400 bg-emerald-500/10 px-6 py-3 text-sm font-bold text-emerald-200 disabled:opacity-40">
+                    <button type="submit" x-show="momoEnabled" @click="paymentMethod = 'momo'" :disabled="!canSubmitMomo() || submitting" class="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg border border-emerald-400 bg-emerald-500/10 px-6 py-3 text-sm font-bold text-emerald-200 disabled:opacity-40">
                         <span x-text="submitting && paymentMethod === 'momo' ? '{{ __('Submitting…') }}' : '{{ __('Pay with Mobile Money') }}'"></span>
                     </button>
 
