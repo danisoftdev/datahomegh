@@ -10,6 +10,8 @@ class PlatformSetting extends Model
 
     public const KEY_PAYSTACK_PAYMENTS_ENABLED = 'paystack_payments_enabled';
 
+    public const KEY_MOMO_PAYMENTS_ENABLED = 'momo_payments_enabled';
+
     public const KEY_MANUAL_MOMO_NUMBER = 'manual_momo_number';
 
     public const KEY_MANUAL_MOMO_CAUTION = 'manual_momo_payment_caution';

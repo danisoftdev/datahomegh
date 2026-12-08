@@ -12,6 +12,25 @@ final class PaystackPlatformPolicy
     {
         $raw = trim((string) (PlatformSetting::get(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '1') ?? '1'));
 
+        return self::isOn($raw);
+    }
+
+    /**
+     * Independent of Paystack. If the admin has never saved this switch, MoMo stays on only
+     * while Paystack is off (the previous behaviour).
+     */
+    public static function momoPaymentsEnabled(): bool
+    {
+        $stored = PlatformSetting::get(PlatformSetting::KEY_MOMO_PAYMENTS_ENABLED, null);
+        if ($stored === null) {
+            return ! self::isEnabled();
+        }
+
+        return self::isOn(trim($stored));
+    }
+
+    private static function isOn(string $raw): bool
+    {
         return $raw !== '0' && strtolower($raw) !== 'false' && strtolower($raw) !== 'off';
     }
 

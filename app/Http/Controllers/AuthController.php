@@ -176,7 +176,28 @@ class AuthController extends Controller
                     ->withInput();
             }
 
-            if (! PaystackPlatformPolicy::isEnabled()) {
+            $paystackOn = PaystackPlatformPolicy::isEnabled();
+            $momoOn = PaystackPlatformPolicy::momoPaymentsEnabled();
+
+            if (! $paystackOn && ! $momoOn) {
+                $user->forceDelete();
+
+                return back()
+                    ->withErrors([
+                        'registration' => __('Registration payment is turned off. Please try again later or contact support.'),
+                    ])
+                    ->withInput();
+            }
+
+            if ($paystackOn && $momoOn) {
+                $request->session()->put('agent_shop_registration_choice', [
+                    'user_id' => $user->id,
+                ]);
+
+                return redirect()->route('register.agent-fee.choose');
+            }
+
+            if (! $paystackOn) {
                 if (PaystackPlatformPolicy::manualMomoNumber() === null) {
                     $user->forceDelete();
 
@@ -194,54 +215,85 @@ class AuthController extends Controller
                 return redirect()->route('register.agent-fee.momo');
             }
 
-            try {
-                $init = $this->paystackService->initializePayment($user, (float) $feeGhs, [
-                    'callback_url' => route('register.agent-fee.callback', [], true),
-                    'metadata' => [
-                        'type' => 'agent_shop_registration',
-                    ],
-                ]);
-            } catch (RuntimeException $e) {
-                $user->forceDelete();
-
-                return back()->withErrors(['registration' => $e->getMessage()])->withInput();
-            }
-
-            if (trim($init['authorization_url'] ?? '') === '') {
-                $user->forceDelete();
-
-                return back()
-                    ->withErrors(['registration' => __('Payment could not be started. Please try again later.')])
-                    ->withInput();
-            }
-
-            PaystackTransaction::query()->updateOrCreate(
-                ['reference' => $init['reference']],
-                [
-                    'user_id' => $user->id,
-                    'amount' => $feeGhs,
-                    'status' => 'pending',
-                    'channel' => null,
-                    'paid_at' => null,
-                    'metadata' => [
-                        'kind' => PaystackPaymentPurpose::AGENT_SHOP_REGISTRATION,
-                        'initialized_at' => now()->toIso8601String(),
-                    ],
-                ],
-            );
-
-            $request->session()->put('agent_shop_registration', [
-                'reference' => $init['reference'],
-                'user_id' => $user->id,
-            ]);
-
-            return redirect()->away($init['authorization_url']);
+            return $this->redirectNewAgentToPaystack($request, $user, (float) $feeGhs);
         }
 
         Auth::login($user);
 
         return redirect()->route('buyer.dashboard')
             ->with('status', __('Welcome! Your account is ready.'));
+    }
+
+    public function showAgentPaymentChoice(Request $request): View|RedirectResponse
+    {
+        $userId = $this->pendingAgentIdFromSession($request, 'agent_shop_registration_choice');
+        if ($userId === null) {
+            return redirect()->route('register')->withErrors([
+                'registration' => __('Start agent registration again to choose how to pay.'),
+            ]);
+        }
+
+        $agent = User::query()->find($userId);
+        $fee = PlatformSetting::agentShopRegistrationFeeGhs();
+
+        return view('auth.agent-registration-pay-choice', [
+            'agent' => $agent,
+            'feeGhs' => $fee,
+            'paystackEnabled' => PaystackPlatformPolicy::isEnabled(),
+            'momoEnabled' => PaystackPlatformPolicy::momoPaymentsEnabled(),
+        ]);
+    }
+
+    public function startAgentPaystack(Request $request): RedirectResponse
+    {
+        $userId = $this->pendingAgentIdFromSession($request, 'agent_shop_registration_choice')
+            ?? $this->pendingAgentIdFromSession($request, 'agent_shop_registration');
+
+        if ($userId === null) {
+            return redirect()->route('register')->withErrors([
+                'registration' => __('Start agent registration again to pay with Paystack.'),
+            ]);
+        }
+
+        $agent = User::query()->find($userId);
+        if ($agent === null || $agent->status !== 'pending_payment') {
+            return redirect()->route('register');
+        }
+
+        if (! PaystackPlatformPolicy::isEnabled()) {
+            return back()->withErrors(['registration' => __('Paystack is turned off.')]);
+        }
+
+        $fee = PlatformSetting::agentShopRegistrationFeeGhs();
+        if ($fee === null) {
+            return back()->withErrors(['registration' => __('Registration fee is not configured.')]);
+        }
+
+        return $this->redirectNewAgentToPaystack($request, $agent, (float) $fee, false);
+    }
+
+    public function startAgentMomo(Request $request): RedirectResponse
+    {
+        $userId = $this->pendingAgentIdFromSession($request, 'agent_shop_registration_choice');
+        if ($userId === null) {
+            return redirect()->route('register');
+        }
+
+        if (! PaystackPlatformPolicy::momoPaymentsEnabled()) {
+            return back()->withErrors(['registration' => __('Mobile Money is turned off.')]);
+        }
+
+        if (PaystackPlatformPolicy::manualMomoNumber() === null) {
+            return back()->withErrors([
+                'registration' => __('Mobile Money number is not configured yet. Please try again later or contact support.'),
+            ]);
+        }
+
+        $request->session()->put('agent_shop_registration_momo', [
+            'user_id' => $userId,
+        ]);
+
+        return redirect()->route('register.agent-fee.momo');
     }
 
     public function showLoginForm(): View
@@ -287,9 +339,14 @@ class AuthController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            $message = PaystackPlatformPolicy::isEnabled()
-                ? __('Complete your shop link registration payment on Paystack, or register again. Your application is not submitted for approval until payment succeeds.')
-                : __('Complete your registration fee by sending MoMo and uploading your receipt on the registration payment page. Your application is not submitted for approval until an administrator verifies payment.');
+            $paystackOn = PaystackPlatformPolicy::isEnabled();
+            $momoOn = PaystackPlatformPolicy::momoPaymentsEnabled();
+            $message = match (true) {
+                $paystackOn && $momoOn => __('Complete your shop registration payment with Paystack or Mobile Money. Your application is not submitted until payment succeeds.'),
+                $paystackOn => __('Complete your shop link registration payment on Paystack, or register again. Your application is not submitted for approval until payment succeeds.'),
+                $momoOn => __('Complete your registration fee by sending MoMo and claiming the Transaction ID. Your application is not submitted for approval until payment is claimed.'),
+                default => __('Registration payment is turned off. Contact support.'),
+            };
 
             return back()->withErrors([
                 'username' => $message,
@@ -351,5 +408,63 @@ class AuthController extends Controller
         }
 
         return '/';
+    }
+
+    private function pendingAgentIdFromSession(Request $request, string $key): ?int
+    {
+        $session = $request->session()->get($key);
+        $userId = is_array($session) ? (int) ($session['user_id'] ?? 0) : 0;
+
+        return $userId > 0 ? $userId : null;
+    }
+
+    private function redirectNewAgentToPaystack(Request $request, User $user, float $feeGhs, bool $deleteUserOnFailure = true): RedirectResponse
+    {
+        try {
+            $init = $this->paystackService->initializePayment($user, $feeGhs, [
+                'callback_url' => route('register.agent-fee.callback', [], true),
+                'metadata' => [
+                    'type' => 'agent_shop_registration',
+                ],
+            ]);
+        } catch (RuntimeException $e) {
+            if ($deleteUserOnFailure) {
+                $user->forceDelete();
+            }
+
+            return back()->withErrors(['registration' => $e->getMessage()])->withInput();
+        }
+
+        if (trim($init['authorization_url'] ?? '') === '') {
+            if ($deleteUserOnFailure) {
+                $user->forceDelete();
+            }
+
+            return back()
+                ->withErrors(['registration' => __('Payment could not be started. Please try again later.')])
+                ->withInput();
+        }
+
+        PaystackTransaction::query()->updateOrCreate(
+            ['reference' => $init['reference']],
+            [
+                'user_id' => $user->id,
+                'amount' => $feeGhs,
+                'status' => 'pending',
+                'channel' => null,
+                'paid_at' => null,
+                'metadata' => [
+                    'kind' => PaystackPaymentPurpose::AGENT_SHOP_REGISTRATION,
+                    'initialized_at' => now()->toIso8601String(),
+                ],
+            ],
+        );
+
+        $request->session()->put('agent_shop_registration', [
+            'reference' => $init['reference'],
+            'user_id' => $user->id,
+        ]);
+
+        return redirect()->away($init['authorization_url']);
     }
 }

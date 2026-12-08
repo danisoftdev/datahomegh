@@ -79,19 +79,39 @@ final class AgentShopBuyerPolicy
 
     public static function externalCheckoutRequiredMessage(): string
     {
-        if (PaystackPlatformPolicy::isEnabled()) {
-            return __('Your account must pay with Paystack for each order.');
-        }
-
-        return __('Your account must pay with Mobile Money for each order. Upload your payment receipt after sending.');
+        return self::externalPaymentHint(
+            __('Your account must pay with Paystack or Mobile Money for each order.'),
+            __('Your account must pay with Paystack for each order.'),
+            __('Your account must pay with Mobile Money for each order.'),
+        );
     }
 
     public static function walletTooLowForCheckoutMessage(): string
     {
-        if (PaystackPlatformPolicy::isEnabled()) {
-            return __('Your wallet balance is too low. Pay with Paystack for your next order.');
+        return self::externalPaymentHint(
+            __('Your wallet balance is too low. Pay with Paystack or Mobile Money for your next order.'),
+            __('Your wallet balance is too low. Pay with Paystack for your next order.'),
+            __('Your wallet balance is too low. Pay with Mobile Money for your next order.'),
+        );
+    }
+
+    private static function externalPaymentHint(string $both, string $paystackOnly, string $momoOnly): string
+    {
+        $paystack = PaystackPlatformPolicy::isEnabled();
+        $momo = PaystackPlatformPolicy::momoPaymentsEnabled();
+
+        if ($paystack && $momo) {
+            return $both;
         }
 
-        return __('Your wallet balance is too low. Pay with Mobile Money and upload your receipt for your next order.');
+        if ($paystack) {
+            return $paystackOnly;
+        }
+
+        if ($momo) {
+            return $momoOnly;
+        }
+
+        return __('Online payment is turned off. Contact support.');
     }
 }

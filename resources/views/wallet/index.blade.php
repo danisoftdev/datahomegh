@@ -36,14 +36,20 @@
                                     <p class="mt-3 text-slate-400">{{ __('Your agent has not published a MoMo number yet. Contact them for payment details.') }}</p>
                                 @endif
                             </div>
-                        @elseif (! empty($paystackTopupEnabled))
-                            <button type="button" onclick="document.getElementById('topup-panel')?.classList.toggle('hidden')" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-dark shadow-md hover:brightness-105">
-                                {{ __('Add funds') }}
-                            </button>
                         @else
-                            <button type="button" onclick="document.getElementById('momo-topup-panel')?.classList.toggle('hidden')" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-dark shadow-md hover:brightness-105">
-                                {{ __('Claim MoMo top-up') }}
-                            </button>
+                            @if (! empty($paystackTopupEnabled))
+                                <button type="button" onclick="document.getElementById('topup-panel')?.classList.toggle('hidden')" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-dark shadow-md hover:brightness-105">
+                                    {{ __('Add funds with Paystack') }}
+                                </button>
+                            @endif
+                            @if (! empty($momoTopupEnabled))
+                                <button type="button" onclick="document.getElementById('momo-topup-panel')?.classList.toggle('hidden')" class="rounded-xl border border-emerald-400 bg-emerald-500/10 px-6 py-3 text-sm font-bold text-emerald-100 hover:bg-emerald-500/20">
+                                    {{ __('Claim MoMo top-up') }}
+                                </button>
+                            @endif
+                            @if (empty($paystackTopupEnabled) && empty($momoTopupEnabled))
+                                <p class="w-full text-sm text-amber-100">{{ __('Wallet top-up is turned off. Contact the administrator.') }}</p>
+                            @endif
                         @endif
                     @endif
                     <a href="#ledger" class="rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-slate-200 hover:bg-white/5">{{ __('View history') }}</a>

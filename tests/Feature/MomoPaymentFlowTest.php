@@ -196,6 +196,81 @@ class MomoPaymentFlowTest extends TestCase
             ->assertRedirect();
     }
 
+    public function test_momo_checkout_works_while_paystack_is_also_on(): void
+    {
+        PlatformSetting::set(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '1');
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_PAYMENTS_ENABLED, '1');
+
+        [$agent, $buyer, $bundle] = $this->agentShopFixtures();
+        $buyer->update(['paystack_checkout_only' => true]);
+
+        $this->actingAs($buyer)->get(route('buyer.orders.create'))
+            ->assertOk()
+            ->assertSee('Pay with Paystack', false)
+            ->assertSee('Pay with Mobile Money', false);
+
+        $this->actingAs($buyer)->post(route('buyer.orders.store'), [
+            'confirm' => true,
+            'payment_method' => 'momo',
+            'items' => [
+                [
+                    'network' => 'MTN',
+                    'phone_number' => '0244123456',
+                    'bundle_package_id' => $bundle->id,
+                ],
+            ],
+            'momo_transaction_id' => 'BOTHON123456',
+        ])->assertRedirect(route('buyer.orders.index'));
+
+        $this->assertSame('momo', Order::query()->where('user_id', $buyer->id)->first()?->payment_method);
+    }
+
+    public function test_momo_checkout_rejected_when_momo_toggle_off(): void
+    {
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_PAYMENTS_ENABLED, '0');
+
+        [$agent, $buyer, $bundle] = $this->agentShopFixtures();
+        $buyer->update(['paystack_checkout_only' => true]);
+
+        $this->actingAs($buyer)->post(route('buyer.orders.store'), [
+            'confirm' => true,
+            'payment_method' => 'momo',
+            'items' => [
+                [
+                    'network' => 'MTN',
+                    'phone_number' => '0244123456',
+                    'bundle_package_id' => $bundle->id,
+                ],
+            ],
+            'momo_transaction_id' => 'OFFTOGGLE1',
+        ])->assertRedirect()->assertSessionHasErrors('order');
+
+        $this->assertSame(0, Order::query()->where('user_id', $buyer->id)->count());
+    }
+
+    public function test_agent_registration_offers_both_methods_when_both_enabled(): void
+    {
+        PlatformSetting::set(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '1');
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_PAYMENTS_ENABLED, '1');
+        PlatformSetting::set(PlatformSetting::KEY_AGENT_SHOP_REGISTRATION_FEE_GHS, '25.00');
+
+        $this->post(route('register'), [
+            'account_type' => 'agent',
+            'username' => 'chooseagent',
+            'name' => 'Choose Agent',
+            'email' => 'chooseagent@example.com',
+            'phone' => '0244111444',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'shop_name' => 'Choice Shop',
+        ])->assertRedirect(route('register.agent-fee.choose'));
+
+        $this->get(route('register.agent-fee.choose'))
+            ->assertOk()
+            ->assertSee('Pay with Paystack', false)
+            ->assertSee('Pay with Mobile Money', false);
+    }
+
     public function test_duplicate_transaction_id_is_rejected(): void
     {
         [$agent, $buyer, $bundle] = $this->agentShopFixtures();

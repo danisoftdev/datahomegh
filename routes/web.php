@@ -63,6 +63,12 @@ Route::middleware('guest')->group(function (): void {
         ->name('register.agent-fee.confirm-form');
     Route::match(['get', 'post'], '/register/agent-fee/callback', [AgentRegistrationFeeController::class, 'callback'])
         ->name('register.agent-fee.callback');
+    Route::get('/register/agent-fee/choose', [AuthController::class, 'showAgentPaymentChoice'])
+        ->name('register.agent-fee.choose');
+    Route::post('/register/agent-fee/paystack', [AuthController::class, 'startAgentPaystack'])
+        ->name('register.agent-fee.paystack');
+    Route::post('/register/agent-fee/momo/start', [AuthController::class, 'startAgentMomo'])
+        ->name('register.agent-fee.momo.start');
     Route::get('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'showMomoForm'])
         ->name('register.agent-fee.momo');
     Route::post('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'submitMomoClaim'])
