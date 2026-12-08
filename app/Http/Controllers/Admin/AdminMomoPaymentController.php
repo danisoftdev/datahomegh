@@ -60,9 +60,11 @@ final class AdminMomoPaymentController extends Controller
             return back()->withErrors(['momo' => $e->getMessage()]);
         }
 
-        $message = $momoPayment->purpose === MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION
-            ? __('Registration payment verified. The agent is now pending approval — you can approve them on their profile.')
-            : __('Payment verified. Linked orders can now be fulfilled.');
+        $message = match ($momoPayment->purpose) {
+            MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION => __('Registration payment verified. The agent is now pending approval — you can approve them on their profile.'),
+            MomoPaymentSubmission::PURPOSE_WALLET_TOPUP => __('Payment verified. The customer’s wallet has been credited.'),
+            default => __('Payment verified. Linked orders can now be fulfilled.'),
+        };
 
         return redirect()
             ->route('admin.momo-payments.show', $momoPayment)

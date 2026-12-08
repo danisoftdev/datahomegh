@@ -43,6 +43,13 @@ final class PaystackPlatformPolicy
             return $custom;
         }
 
-        return __('Send the exact order total to the MoMo number below only. Use your username as the reference. Upload a clear screenshot of the successful payment before submitting.');
+        return __('Send the exact amount to the MoMo number below. Then enter the Transaction ID from your MoMo SMS and tap Claim — your wallet or order is processed automatically.');
+    }
+
+    public static function autoApproveMomoClaims(): bool
+    {
+        $raw = trim((string) (PlatformSetting::get(PlatformSetting::KEY_MOMO_AUTO_APPROVE_CLAIMS, '1') ?? '1'));
+
+        return $raw !== '0' && strtolower($raw) !== 'false' && strtolower($raw) !== 'off';
     }
 }

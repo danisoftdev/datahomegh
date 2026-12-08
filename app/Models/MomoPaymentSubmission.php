@@ -18,10 +18,13 @@ class MomoPaymentSubmission extends Model
 
     public const PURPOSE_AGENT_REGISTRATION = 'agent_registration';
 
+    public const PURPOSE_WALLET_TOPUP = 'wallet_topup';
+
     protected $fillable = [
         'user_id',
         'purpose',
         'amount',
+        'momo_transaction_id',
         'receipt_path',
         'status',
         'metadata',

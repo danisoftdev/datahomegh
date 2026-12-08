@@ -64,7 +64,7 @@ class AgentRegistrationFeeController extends Controller
         ]);
     }
 
-    public function submitMomoReceipt(Request $request): RedirectResponse
+    public function submitMomoClaim(Request $request): RedirectResponse
     {
         $session = $request->session()->get('agent_shop_registration_momo');
         $userId = is_array($session) ? (int) ($session['user_id'] ?? 0) : 0;
@@ -83,19 +83,26 @@ class AgentRegistrationFeeController extends Controller
         }
 
         $request->validate([
-            'momo_receipt' => ['required', 'image', 'max:5120'],
+            'momo_transaction_id' => ['required', 'string', 'min:6', 'max:64'],
         ]);
 
         try {
-            $this->momoCheckoutService->submitAgentRegistrationReceipt($agent, $request->file('momo_receipt'));
+            $submission = $this->momoCheckoutService->submitAgentRegistrationClaim(
+                $agent,
+                (string) $request->input('momo_transaction_id'),
+            );
         } catch (\InvalidArgumentException $e) {
-            return back()->withErrors(['momo_receipt' => $e->getMessage()]);
+            return back()->withErrors(['momo_transaction_id' => $e->getMessage()]);
         }
 
         $request->session()->forget('agent_shop_registration_momo');
 
+        $statusMessage = $submission->status === \App\Models\MomoPaymentSubmission::STATUS_APPROVED
+            ? __('Payment claimed. Your agent application is now awaiting approval. You will receive an email when it is approved.')
+            : __('Claim submitted. We will review your payment and email you when your application can be approved.');
+
         return redirect()->route('login')->with([
-            'status' => __('Receipt submitted. We will review your payment and email you when your application can be approved.'),
+            'status' => $statusMessage,
             'agent_reserved_code' => $agent->shop_slug,
         ]);
     }

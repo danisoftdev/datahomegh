@@ -285,7 +285,7 @@
                     </template>
 
                     <template x-if="isAgentShopBuyer && requiresPaystack && !paystackEnabled">
-                        <p class="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">{{ __('Your wallet can no longer be used for orders. Pay with Mobile Money and upload your receipt below.') }}</p>
+                        <p class="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">{{ __('Your wallet can no longer be used for orders. Pay with Mobile Money and claim with your Transaction ID below.') }}</p>
                     </template>
 
                     <template x-if="isAgentShopBuyer && !requiresPaystack && canUseWallet && paystackEnabled">
@@ -293,7 +293,7 @@
                     </template>
 
                     <template x-if="isAgentShopBuyer && !requiresPaystack && canUseWallet && !paystackEnabled">
-                        <p class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">{{ __('You may still pay from wallet while your balance stays above :cutoff GHS. After that, pay with Mobile Money and upload your receipt.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
+                        <p class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">{{ __('You may still pay from wallet while your balance stays above :cutoff GHS. After that, pay with Mobile Money and claim with your Transaction ID.', ['cutoff' => number_format((float) $walletCutoff, 2)]) }}</p>
                     </template>
 
                     <template x-if="!requiresPaystack && !hasBalance() && totalPrice() > 0 && canUseWallet && paystackEnabled">
@@ -321,10 +321,10 @@
                             <p class="mt-2 text-slate-200">{{ $momoPaymentCaution }}</p>
                             <p class="mt-2 text-xs text-slate-400">{{ __('Reference: use your username') }} <span class="font-mono text-white">{{ auth()->user()->username }}</span></p>
                             <label class="mt-4 block">
-                                <span class="mb-1 block text-slate-300">{{ __('Upload payment screenshot') }}</span>
-                                <input type="file" name="momo_receipt" accept="image/*" x-bind:required="paymentMethod === 'momo'" class="w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFD700]/20 file:px-3 file:py-2 file:text-[#FFD700]" />
+                                <span class="mb-1 block text-slate-300">{{ __('MoMo Transaction ID') }}</span>
+                                <input type="text" name="momo_transaction_id" value="{{ old('momo_transaction_id') }}" autocomplete="off" x-bind:required="paymentMethod === 'momo'" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm text-white focus:border-[#FFD700]/50 focus:outline-none" placeholder="{{ __('From your payment SMS') }}" />
                             </label>
-                            @error('momo_receipt')<p class="mt-1 text-red-300">{{ $message }}</p>@enderror
+                            @error('momo_transaction_id')<p class="mt-1 text-red-300">{{ $message }}</p>@enderror
                         </div>
                     </template>
 

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WalletLedger;
 use App\Services\AgentShopCheckoutService;
 use App\Services\AgentShopRegistrationPaymentService;
+use App\Services\MomoCheckoutService;
 use App\Services\PaystackService;
 use App\Services\WalletService;
 use App\Support\PaystackChargeMetadata;
@@ -33,6 +34,7 @@ class WalletController extends Controller
         private readonly PaystackService $paystackService,
         private readonly AgentShopRegistrationPaymentService $agentShopRegistrationPaymentService,
         private readonly AgentShopCheckoutService $agentShopCheckoutService,
+        private readonly MomoCheckoutService $momoCheckoutService,
     ) {}
 
     public function index(Request $request): View
@@ -58,7 +60,34 @@ class WalletController extends Controller
             'agentShopName' => $user->agent?->shop_name ?? $user->agent?->name,
             'paystackTopupEnabled' => PaystackPlatformPolicy::isEnabled(),
             'platformMomoNumber' => PaystackPlatformPolicy::manualMomoNumber(),
+            'momoPaymentCaution' => PaystackPlatformPolicy::paymentCaution(),
         ]);
+    }
+
+    public function claimMomoTopup(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:1', 'max:10000'],
+            'momo_transaction_id' => ['required', 'string', 'min:6', 'max:64'],
+        ]);
+
+        $user = $request->user();
+
+        try {
+            $submission = $this->momoCheckoutService->claimWalletTopup(
+                $user,
+                (string) $data['amount'],
+                (string) $data['momo_transaction_id'],
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['momo_transaction_id' => $e->getMessage()]);
+        }
+
+        $message = $submission->status === \App\Models\MomoPaymentSubmission::STATUS_APPROVED
+            ? __('Wallet credited from your MoMo payment.')
+            : __('Claim submitted. Your wallet will be credited after verification.');
+
+        return redirect()->route('wallet.index')->with('status', $message);
     }
 
     public function initializeTopup(Request $request): RedirectResponse
@@ -76,12 +105,9 @@ class WalletController extends Controller
         }
 
         if (! PaystackPlatformPolicy::isEnabled()) {
-            $number = PaystackPlatformPolicy::manualMomoNumber();
-            $message = $number
-                ? __('Paystack top-up is disabled. Send MoMo to :number and contact the administrator to credit your wallet.', ['number' => $number])
-                : __('Paystack top-up is disabled. Contact the administrator to add funds to your wallet.');
-
-            return back()->withErrors(['amount' => $message]);
+            return back()->withErrors([
+                'amount' => __('Paystack top-up is disabled. Send MoMo to the platform number on this page, then claim with your Transaction ID below.'),
+            ]);
         }
 
         try {

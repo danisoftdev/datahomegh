@@ -65,7 +65,7 @@ Route::middleware('guest')->group(function (): void {
         ->name('register.agent-fee.callback');
     Route::get('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'showMomoForm'])
         ->name('register.agent-fee.momo');
-    Route::post('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'submitMomoReceipt'])
+    Route::post('/register/agent-fee/momo', [AgentRegistrationFeeController::class, 'submitMomoClaim'])
         ->name('register.agent-fee.momo.submit');
 
     Route::get('/login', [AuthController::class, 'showLoginForm'])
@@ -176,6 +176,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/', [WalletController::class, 'index'])->name('index');
         Route::middleware('wallet')->group(function (): void {
             Route::post('/topup', [WalletController::class, 'initializeTopup'])->name('topup.initialize');
+            Route::post('/momo/claim', [WalletController::class, 'claimMomoTopup'])->name('momo.claim');
         });
     });
 

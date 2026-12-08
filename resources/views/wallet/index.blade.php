@@ -41,19 +41,43 @@
                                 {{ __('Add funds') }}
                             </button>
                         @else
-                            <div class="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-                                <p class="font-semibold text-amber-200">{{ __('Paystack top-up is off') }}</p>
-                                <p class="mt-2">{{ __('Send mobile money to the platform number below, then contact the administrator to credit your wallet.') }}</p>
-                                @if (! empty($platformMomoNumber))
-                                    <p class="mt-2 font-mono text-lg font-bold text-white">{{ $platformMomoNumber }}</p>
-                                @endif
-                            </div>
+                            <button type="button" onclick="document.getElementById('momo-topup-panel')?.classList.toggle('hidden')" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-dark shadow-md hover:brightness-105">
+                                {{ __('Claim MoMo top-up') }}
+                            </button>
                         @endif
                     @endif
                     <a href="#ledger" class="rounded-xl border border-white/20 px-6 py-3 text-sm font-semibold text-slate-200 hover:bg-white/5">{{ __('View history') }}</a>
                 </div>
             </div>
         </div>
+
+        @if ($wallet !== null && ! $wallet->is_frozen && ! auth()->user()->wallet_frozen && empty($fundsViaAgent) && empty($paystackTopupEnabled))
+            <div id="momo-topup-panel" class="hidden rounded-2xl border border-white/10 bg-navy/80 p-6 shadow-xl backdrop-blur-sm">
+                <h2 class="text-lg font-semibold text-white">{{ __('Top up with Mobile Money') }}</h2>
+                <p class="mt-1 text-sm text-slate-400">{{ $momoPaymentCaution ?? __('Send MoMo, then enter the Transaction ID from your SMS.') }}</p>
+                @if (! empty($platformMomoNumber))
+                    <p class="mt-3 text-sm text-slate-300">{{ __('MoMo number') }}: <span class="font-mono text-lg font-bold text-white">{{ $platformMomoNumber }}</span></p>
+                @endif
+                <form method="post" action="{{ route('wallet.momo.claim') }}" class="mt-4 space-y-4">
+                    @csrf
+                    <div>
+                        <label for="momo_amount" class="block text-sm text-slate-300">{{ __('Amount you sent (GHS)') }}</label>
+                        <input id="momo_amount" name="amount" type="number" step="0.01" min="1" max="10000" required value="{{ old('amount') }}"
+                            class="mt-1 w-40 rounded-lg border border-white/10 bg-dark px-3 py-2 text-white focus:border-primary/50 focus:outline-none" />
+                        @error('amount')<p class="mt-1 text-sm text-red-400">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="momo_transaction_id" class="block text-sm text-slate-300">{{ __('MoMo Transaction ID') }}</label>
+                        <input id="momo_transaction_id" name="momo_transaction_id" type="text" required autocomplete="off" value="{{ old('momo_transaction_id') }}"
+                            class="mt-1 w-full max-w-md rounded-lg border border-white/10 bg-dark px-3 py-2 font-mono text-white focus:border-primary/50 focus:outline-none" placeholder="{{ __('From your payment SMS') }}" />
+                        @error('momo_transaction_id')<p class="mt-1 text-sm text-red-400">{{ $message }}</p>@enderror
+                    </div>
+                    <button type="submit" class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-dark hover:brightness-95">
+                        {{ __('Claim payment') }}
+                    </button>
+                </form>
+            </div>
+        @endif
 
         @if ($wallet !== null && ! $wallet->is_frozen && ! auth()->user()->wallet_frozen && empty($fundsViaAgent) && ! empty($paystackTopupEnabled))
             <div id="topup-panel" class="hidden rounded-2xl border border-white/10 bg-navy/80 p-6 shadow-xl backdrop-blur-sm">

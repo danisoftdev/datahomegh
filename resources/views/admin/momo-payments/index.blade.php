@@ -4,7 +4,7 @@
 @section('heading', __('MoMo payments'))
 
 @section('content')
-    <p class="mb-6 text-sm text-slate-400">{{ __('Review payment screenshots from customers when Paystack is turned off.') }}</p>
+    <p class="mb-6 text-sm text-slate-400">{{ __('Review MoMo transaction ID claims when manual verification is required.') }}</p>
 
     <div class="mb-6 flex flex-wrap gap-2 text-sm">
         <a href="{{ route('admin.momo-payments.index') }}" class="rounded-lg px-3 py-1.5 {{ $currentStatus === '' ? 'bg-[#FFD700]/20 text-[#FFD700]' : 'bg-white/5 text-slate-300' }}">{{ __('All') }}</a>
@@ -24,6 +24,7 @@
                 <tr>
                     <th class="px-4 py-3">{{ __('Submitted') }}</th>
                     <th class="px-4 py-3">{{ __('Customer') }}</th>
+                    <th class="px-4 py-3">{{ __('Transaction ID') }}</th>
                     <th class="px-4 py-3">{{ __('Type') }}</th>
                     <th class="px-4 py-3">{{ __('Amount') }}</th>
                     <th class="px-4 py-3">{{ __('Orders') }}</th>
@@ -36,8 +37,15 @@
                     <tr>
                         <td class="px-4 py-3 text-slate-300">{{ $submission->created_at?->format('Y-m-d H:i') }}</td>
                         <td class="px-4 py-3 text-white">{{ $submission->user?->username }}</td>
+                        <td class="px-4 py-3 font-mono text-xs text-slate-400">{{ $submission->momo_transaction_id ?? '—' }}</td>
                         <td class="px-4 py-3 text-slate-300">
-                            {{ $submission->purpose === \App\Models\MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION ? __('Agent registration') : __('Shop order') }}
+                            @if ($submission->purpose === \App\Models\MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION)
+                                {{ __('Agent registration') }}
+                            @elseif ($submission->purpose === \App\Models\MomoPaymentSubmission::PURPOSE_WALLET_TOPUP)
+                                {{ __('Wallet top-up') }}
+                            @else
+                                {{ __('Shop order') }}
+                            @endif
                         </td>
                         <td class="px-4 py-3 font-medium text-[#FFD700]">{{ number_format((float) $submission->amount, 2) }} GHS</td>
                         <td class="px-4 py-3 text-slate-300">{{ $submission->orders->count() }}</td>
@@ -48,7 +56,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-8 text-center text-slate-500">{{ __('No MoMo submissions yet.') }}</td>
+                        <td colspan="8" class="px-4 py-8 text-center text-slate-500">{{ __('No MoMo submissions yet.') }}</td>
                     </tr>
                 @endforelse
             </tbody>
