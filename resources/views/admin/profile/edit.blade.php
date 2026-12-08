@@ -100,9 +100,14 @@
             </div>
             <div>
                 <label class="mb-1 block text-sm text-slate-400">{{ __('Payment caution message (optional)') }}</label>
-                <textarea name="manual_momo_payment_caution" rows="3" class="w-full rounded-lg border border-white/10 bg-[#1A1A2E] px-3 py-2 text-white" placeholder="{{ __('Pay only to this number and upload your receipt…') }}">{{ $manualMomoCaution }}</textarea>
+                <textarea name="manual_momo_payment_caution" rows="3" class="w-full rounded-lg border border-white/10 bg-[#1A1A2E] px-3 py-2 text-white" placeholder="{{ __('Pay only to this number, then claim with Transaction ID…') }}">{{ $manualMomoCaution }}</textarea>
                 @error('manual_momo_payment_caution')<p class="mt-1 text-sm text-red-400">{{ $message }}</p>@enderror
             </div>
+            <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/20 px-4 py-3">
+                <input type="hidden" name="momo_auto_approve_claims" value="0" />
+                <input type="checkbox" name="momo_auto_approve_claims" value="1" @checked($momoAutoApproveClaims) class="size-4 rounded border-white/20 text-[#FFD700]" />
+                <span class="text-sm text-slate-200">{{ __('Auto-approve MoMo Transaction ID claims (wallet credit, orders, registration). Turn off to require manual review in MoMo payments.') }}</span>
+            </label>
         </div>
 
         <div class="space-y-4 rounded-xl border border-white/10 bg-[#16213E]/80 p-6">

@@ -7,9 +7,9 @@ use App\Models\Order;
 use App\Models\PlatformSetting;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
+use App\Support\MomoTransactionId;
+use App\Support\PaystackPlatformPolicy;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 final class MomoCheckoutService
@@ -19,12 +19,13 @@ final class MomoCheckoutService
         private readonly DataPackageFulfillmentService $dataPackageFulfillmentService,
         private readonly NotificationService $notificationService,
         private readonly AgentShopRegistrationPaymentService $registrationPaymentService,
+        private readonly WalletService $walletService,
     ) {}
 
     /**
      * @param  list<array{network: string, phone_number: string, bundle_package_id: int, afa_registration?: array<string, mixed>|null}>  $lines
      */
-    public function placeAgentShopOrderWithReceipt(User $buyer, array $lines, UploadedFile $receipt): MomoPaymentSubmission
+    public function placeAgentShopOrderWithClaim(User $buyer, array $lines, string $momoTransactionId): MomoPaymentSubmission
     {
         if (! \App\Support\AgentShopBuyerPolicy::isAgentShopBuyer($buyer)) {
             throw new InvalidArgumentException(__('Manual MoMo checkout is only for buyers linked to an agent shop.'));
@@ -35,14 +36,15 @@ final class MomoCheckoutService
             throw new InvalidArgumentException(__('Checkout total must be greater than zero.'));
         }
 
-        $receiptPath = $receipt->store('momo-receipts', 'public');
+        $transactionId = $this->assertClaimableTransactionId($momoTransactionId);
 
-        return DB::transaction(function () use ($buyer, $lines, $total, $receiptPath): MomoPaymentSubmission {
+        return DB::transaction(function () use ($buyer, $lines, $total, $transactionId): MomoPaymentSubmission {
             $submission = MomoPaymentSubmission::query()->create([
                 'user_id' => $buyer->id,
                 'purpose' => MomoPaymentSubmission::PURPOSE_AGENT_SHOP_ORDER,
                 'amount' => $total,
-                'receipt_path' => $receiptPath,
+                'momo_transaction_id' => $transactionId,
+                'receipt_path' => '',
                 'status' => MomoPaymentSubmission::STATUS_PENDING,
                 'metadata' => [
                     'lines' => $lines,
@@ -57,14 +59,11 @@ final class MomoCheckoutService
                 'skip_fulfillment_dispatch' => true,
             ]);
 
-            $submission->load(['user', 'orders.bundlePackage']);
-            $this->notificationService->notifySuppliersMomoPaymentPending($submission);
-
-            return $submission->fresh(['orders']);
+            return $this->finalizeClaim($submission);
         });
     }
 
-    public function submitAgentRegistrationReceipt(User $agent, UploadedFile $receipt): MomoPaymentSubmission
+    public function submitAgentRegistrationClaim(User $agent, string $momoTransactionId): MomoPaymentSubmission
     {
         $agent->loadMissing('role');
         if ($agent->role?->slug !== Role::SLUG_AGENT || $agent->status !== 'pending_payment') {
@@ -83,16 +82,17 @@ final class MomoCheckoutService
             ->exists();
 
         if ($pendingExists) {
-            throw new InvalidArgumentException(__('A registration receipt is already awaiting verification.'));
+            throw new InvalidArgumentException(__('A registration claim is already awaiting verification.'));
         }
 
-        $receiptPath = $receipt->store('momo-receipts', 'public');
+        $transactionId = $this->assertClaimableTransactionId($momoTransactionId);
 
         $submission = MomoPaymentSubmission::query()->create([
             'user_id' => $agent->id,
             'purpose' => MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION,
             'amount' => $fee,
-            'receipt_path' => $receiptPath,
+            'momo_transaction_id' => $transactionId,
+            'receipt_path' => '',
             'status' => MomoPaymentSubmission::STATUS_PENDING,
             'metadata' => [
                 'kind' => MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION,
@@ -100,9 +100,39 @@ final class MomoCheckoutService
             ],
         ]);
 
-        $this->notificationService->notifySuppliersMomoPaymentPending($submission);
+        return $this->finalizeClaim($submission);
+    }
 
-        return $submission;
+    public function claimWalletTopup(User $user, string $amountGhs, string $momoTransactionId): MomoPaymentSubmission
+    {
+        if ($user->fundsWalletViaAgent()) {
+            throw new InvalidArgumentException(__('Use your agent’s MoMo number to fund your wallet.'));
+        }
+
+        if (PaystackPlatformPolicy::isEnabled()) {
+            throw new InvalidArgumentException(__('Use Paystack to top up your wallet.'));
+        }
+
+        $amount = number_format((float) $amountGhs, 2, '.', '');
+        if (bccomp($amount, '1', 2) < 0 || bccomp($amount, '10000', 2) > 0) {
+            throw new InvalidArgumentException(__('Amount must be between 1 and 10,000 GHS.'));
+        }
+
+        $transactionId = $this->assertClaimableTransactionId($momoTransactionId);
+
+        $submission = MomoPaymentSubmission::query()->create([
+            'user_id' => $user->id,
+            'purpose' => MomoPaymentSubmission::PURPOSE_WALLET_TOPUP,
+            'amount' => $amount,
+            'momo_transaction_id' => $transactionId,
+            'receipt_path' => '',
+            'status' => MomoPaymentSubmission::STATUS_PENDING,
+            'metadata' => [
+                'submitted_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        return $this->finalizeClaim($submission);
     }
 
     public function approve(MomoPaymentSubmission $submission, User $reviewer): void
@@ -119,26 +149,7 @@ final class MomoCheckoutService
                 throw new InvalidArgumentException(__('This payment was already reviewed.'));
             }
 
-            $locked->status = MomoPaymentSubmission::STATUS_APPROVED;
-            $locked->reviewed_by_user_id = $reviewer->id;
-            $locked->reviewed_at = now();
-            $locked->save();
-
-            if ($locked->purpose === MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION) {
-                $agent = User::query()->whereKey($locked->user_id)->firstOrFail();
-                $this->registrationPaymentService->completeFromMomoSubmission($agent);
-
-                return;
-            }
-
-            $orders = Order::query()
-                ->where('momo_payment_submission_id', $locked->id)
-                ->where('status', 'PENDING')
-                ->get();
-
-            foreach ($orders as $order) {
-                $this->dataPackageFulfillmentService->dispatchAfterOrderPlaced($order->fresh(['bundlePackage']));
-            }
+            $this->applyApproval($locked, $reviewer);
         });
     }
 
@@ -166,6 +177,10 @@ final class MomoCheckoutService
                 return;
             }
 
+            if ($locked->purpose === MomoPaymentSubmission::PURPOSE_WALLET_TOPUP) {
+                return;
+            }
+
             $orders = Order::query()
                 ->where('momo_payment_submission_id', $locked->id)
                 ->where('status', 'PENDING')
@@ -181,5 +196,84 @@ final class MomoCheckoutService
                 );
             }
         });
+    }
+
+    private function finalizeClaim(MomoPaymentSubmission $submission): MomoPaymentSubmission
+    {
+        if (PaystackPlatformPolicy::autoApproveMomoClaims()) {
+            $reviewer = $this->systemReviewer();
+            if ($reviewer !== null) {
+                $this->approve($submission, $reviewer);
+
+                return $submission->fresh();
+            }
+        }
+
+        $this->notificationService->notifySuppliersMomoPaymentPending($submission);
+
+        return $submission->fresh();
+    }
+
+    private function applyApproval(MomoPaymentSubmission $locked, User $reviewer): void
+    {
+        $locked->status = MomoPaymentSubmission::STATUS_APPROVED;
+        $locked->reviewed_by_user_id = $reviewer->id;
+        $locked->reviewed_at = now();
+        $locked->save();
+
+        if ($locked->purpose === MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION) {
+            $agent = User::query()->whereKey($locked->user_id)->firstOrFail();
+            $this->registrationPaymentService->completeFromMomoSubmission($agent);
+
+            return;
+        }
+
+        if ($locked->purpose === MomoPaymentSubmission::PURPOSE_WALLET_TOPUP) {
+            $this->walletService->credit(
+                (int) $locked->user_id,
+                (string) $locked->amount,
+                'MOMO_TOPUP',
+                (string) ($locked->momo_transaction_id ?? $locked->id),
+                __('MoMo wallet top-up (Transaction ID :id)', ['id' => $locked->momo_transaction_id]),
+            );
+
+            return;
+        }
+
+        $orders = Order::query()
+            ->where('momo_payment_submission_id', $locked->id)
+            ->where('status', 'PENDING')
+            ->get();
+
+        foreach ($orders as $order) {
+            $this->dataPackageFulfillmentService->dispatchAfterOrderPlaced($order->fresh(['bundlePackage']));
+        }
+    }
+
+    private function assertClaimableTransactionId(string $momoTransactionId): string
+    {
+        $transactionId = MomoTransactionId::normalize($momoTransactionId);
+        if (! MomoTransactionId::isValid($transactionId)) {
+            throw new InvalidArgumentException(__('Enter a valid MoMo Transaction ID from your payment SMS (at least 6 characters).'));
+        }
+
+        $taken = MomoPaymentSubmission::query()
+            ->where('momo_transaction_id', $transactionId)
+            ->whereIn('status', [MomoPaymentSubmission::STATUS_PENDING, MomoPaymentSubmission::STATUS_APPROVED])
+            ->exists();
+
+        if ($taken) {
+            throw new InvalidArgumentException(__('This Transaction ID was already claimed. Check the ID or contact support.'));
+        }
+
+        return $transactionId;
+    }
+
+    private function systemReviewer(): ?User
+    {
+        return User::query()
+            ->whereHas('role', fn ($q) => $q->where('slug', Role::SLUG_SUPPLIER))
+            ->orderBy('id')
+            ->first();
     }
 }

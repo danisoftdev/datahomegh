@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PlatformSetting;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\PaystackPlatformPolicy;
 use App\Support\UserProfileImageStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,10 @@ class AdminProfileController extends Controller
                 'manual_momo_payment_caution',
                 PlatformSetting::get(PlatformSetting::KEY_MANUAL_MOMO_CAUTION, '') ?? ''
             ),
+            'momoAutoApproveClaims' => (bool) old(
+                'momo_auto_approve_claims',
+                PaystackPlatformPolicy::autoApproveMomoClaims(),
+            ),
         ]);
     }
 
@@ -69,6 +74,7 @@ class AdminProfileController extends Controller
             'paystack_payments_enabled' => ['nullable', 'boolean'],
             'manual_momo_number' => ['nullable', 'string', 'regex:/^0\d{9}$/'],
             'manual_momo_payment_caution' => ['nullable', 'string', 'max:2000'],
+            'momo_auto_approve_claims' => ['nullable', 'boolean'],
         ]);
 
         $user->username = $validated['username'];
@@ -130,6 +136,11 @@ class AdminProfileController extends Controller
         } else {
             PlatformSetting::set(PlatformSetting::KEY_MANUAL_MOMO_CAUTION, $momoCaution);
         }
+
+        PlatformSetting::set(
+            PlatformSetting::KEY_MOMO_AUTO_APPROVE_CLAIMS,
+            $request->boolean('momo_auto_approve_claims') ? '1' : '0',
+        );
 
         return redirect()->route('admin.profile.edit')->with('status', __('Account details updated.'));
     }

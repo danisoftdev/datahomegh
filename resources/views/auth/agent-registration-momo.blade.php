@@ -6,7 +6,7 @@
     <div class="w-full max-w-md rounded-2xl border border-white/10 bg-[#16213E]/80 p-8 shadow-xl backdrop-blur-sm">
         <h1 class="mb-2 text-center text-2xl font-bold tracking-tight text-white">{{ __('Pay your shop registration fee') }}</h1>
         <p class="mb-4 text-center text-sm text-slate-400">
-            {{ __('Send exactly :amount GHS to the platform Mobile Money number, then upload a clear screenshot of the successful payment.', ['amount' => number_format((float) $feeGhs, 2)]) }}
+            {{ __('Send exactly :amount GHS to the platform Mobile Money number, then enter the Transaction ID from your payment SMS.', ['amount' => number_format((float) $feeGhs, 2)]) }}
         </p>
 
         @if ($momoNumber)
@@ -26,14 +26,14 @@
             </ul>
         @endif
 
-        <form method="post" action="{{ route('register.agent-fee.momo.submit') }}" enctype="multipart/form-data" class="space-y-5">
+        <form method="post" action="{{ route('register.agent-fee.momo.submit') }}" class="space-y-5">
             @csrf
             <div>
-                <label class="mb-1.5 block text-sm font-medium text-slate-300">{{ __('Payment screenshot') }}</label>
-                <input type="file" name="momo_receipt" accept="image/*" required class="w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFD700]/20 file:px-3 file:py-2 file:text-[#FFD700]" />
+                <label class="mb-1.5 block text-sm font-medium text-slate-300">{{ __('MoMo Transaction ID') }}</label>
+                <input type="text" name="momo_transaction_id" value="{{ old('momo_transaction_id') }}" required autocomplete="off" class="w-full rounded-lg border border-white/10 bg-[#1A1A2E] px-3 py-2 font-mono text-white focus:border-[#FFD700]/50 focus:outline-none" placeholder="{{ __('From your payment SMS') }}" />
             </div>
             <button type="submit" class="w-full rounded-lg bg-[#FFD700] px-4 py-3 text-sm font-semibold text-[#1A1A2E] hover:brightness-95">
-                {{ __('Submit receipt for verification') }}
+                {{ __('Claim payment') }}
             </button>
         </form>
 

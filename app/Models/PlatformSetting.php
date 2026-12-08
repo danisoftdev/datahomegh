@@ -14,6 +14,8 @@ class PlatformSetting extends Model
 
     public const KEY_MANUAL_MOMO_CAUTION = 'manual_momo_payment_caution';
 
+    public const KEY_MOMO_AUTO_APPROVE_CLAIMS = 'momo_auto_approve_claims';
+
     protected $fillable = [
         'key',
         'value',

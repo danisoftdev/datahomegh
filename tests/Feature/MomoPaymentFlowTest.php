@@ -9,10 +9,9 @@ use App\Models\PlatformSetting;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Models\WalletLedger;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class MomoPaymentFlowTest extends TestCase
@@ -23,9 +22,9 @@ class MomoPaymentFlowTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
-        Storage::fake('public');
         PlatformSetting::set(PlatformSetting::KEY_PAYSTACK_PAYMENTS_ENABLED, '0');
         PlatformSetting::set(PlatformSetting::KEY_MANUAL_MOMO_NUMBER, '0244999888');
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_AUTO_APPROVE_CLAIMS, '0');
     }
 
     public function test_paystack_initialize_blocked_when_platform_paystack_disabled(): void
@@ -37,13 +36,36 @@ class MomoPaymentFlowTest extends TestCase
             ->assertSessionHasErrors('amount');
     }
 
-    public function test_agent_shop_buyer_submits_momo_receipt_creates_pending_submission(): void
+    public function test_wallet_momo_claim_auto_credits_when_auto_approve_on(): void
+    {
+        PlatformSetting::set(PlatformSetting::KEY_MOMO_AUTO_APPROVE_CLAIMS, '1');
+        $this->supplier();
+
+        $buyer = $this->platformBuyer();
+
+        $this->actingAs($buyer)->post(route('wallet.momo.claim'), [
+            'amount' => 25,
+            'momo_transaction_id' => 'TXN12345678',
+        ])->assertRedirect(route('wallet.index'));
+
+        $submission = MomoPaymentSubmission::query()->first();
+        $this->assertNotNull($submission);
+        $this->assertSame(MomoPaymentSubmission::STATUS_APPROVED, $submission->status);
+        $this->assertSame(MomoPaymentSubmission::PURPOSE_WALLET_TOPUP, $submission->purpose);
+
+        $this->assertSame('75.00', $buyer->wallet->fresh()->balance);
+        $this->assertTrue(WalletLedger::query()
+            ->where('user_id', $buyer->id)
+            ->where('source', 'MOMO_TOPUP')
+            ->where('reference', 'TXN12345678')
+            ->exists());
+    }
+
+    public function test_agent_shop_buyer_submits_momo_claim_creates_pending_submission(): void
     {
         [$agent, $buyer, $bundle] = $this->agentShopFixtures();
 
         $buyer->update(['paystack_checkout_only' => true]);
-
-        $file = UploadedFile::fake()->create('receipt.png', 100, 'image/png');
 
         $this->actingAs($buyer)->post(route('buyer.orders.store'), [
             'confirm' => true,
@@ -55,11 +77,12 @@ class MomoPaymentFlowTest extends TestCase
                     'bundle_package_id' => $bundle->id,
                 ],
             ],
-            'momo_receipt' => $file,
+            'momo_transaction_id' => 'ORDERCLAIM99',
         ])->assertRedirect(route('buyer.orders.index'));
 
         $submission = MomoPaymentSubmission::query()->first();
         $this->assertNotNull($submission);
+        $this->assertSame('ORDERCLAIM99', $submission->momo_transaction_id);
         $this->assertSame(MomoPaymentSubmission::STATUS_PENDING, $submission->status);
 
         $order = Order::query()->where('user_id', $buyer->id)->first();
@@ -67,13 +90,11 @@ class MomoPaymentFlowTest extends TestCase
         $this->assertTrue($order->awaitsMomoVerification());
     }
 
-    public function test_agent_registration_uses_momo_when_paystack_off(): void
+    public function test_agent_registration_uses_momo_claim_when_paystack_off(): void
     {
         PlatformSetting::set(PlatformSetting::KEY_AGENT_SHOP_REGISTRATION_FEE_GHS, '25.00');
 
-        $agentRole = Role::query()->where('slug', Role::SLUG_AGENT)->firstOrFail();
-
-        $response = $this->post(route('register'), [
+        $this->post(route('register'), [
             'account_type' => 'agent',
             'username' => 'newagentmomo',
             'name' => 'New Agent',
@@ -82,9 +103,7 @@ class MomoPaymentFlowTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'shop_name' => 'MoMo Shop',
-        ]);
-
-        $response->assertRedirect(route('register.agent-fee.momo'));
+        ])->assertRedirect(route('register.agent-fee.momo'));
 
         $user = User::query()->where('username', 'newagentmomo')->first();
         $this->assertNotNull($user);
@@ -92,13 +111,14 @@ class MomoPaymentFlowTest extends TestCase
 
         $this->withSession(['agent_shop_registration_momo' => ['user_id' => $user->id]])
             ->post(route('register.agent-fee.momo.submit'), [
-                'momo_receipt' => UploadedFile::fake()->create('reg.png', 100, 'image/png'),
+                'momo_transaction_id' => 'REGFEE123456',
             ])
             ->assertRedirect(route('login'));
 
         $this->assertSame(1, MomoPaymentSubmission::query()
             ->where('user_id', $user->id)
             ->where('purpose', MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION)
+            ->where('momo_transaction_id', 'REGFEE123456')
             ->count());
     }
 
@@ -119,7 +139,8 @@ class MomoPaymentFlowTest extends TestCase
             'user_id' => $agent->id,
             'purpose' => MomoPaymentSubmission::PURPOSE_AGENT_REGISTRATION,
             'amount' => '25.00',
-            'receipt_path' => 'momo-receipts/test.png',
+            'momo_transaction_id' => 'ADMINREG01',
+            'receipt_path' => '',
             'status' => MomoPaymentSubmission::STATUS_PENDING,
         ]);
 
@@ -158,7 +179,7 @@ class MomoPaymentFlowTest extends TestCase
                     'bundle_package_id' => $bundle->id,
                 ],
             ],
-            'momo_receipt' => UploadedFile::fake()->create('receipt.png', 100, 'image/png'),
+            'momo_transaction_id' => 'DISPATCHCLAIM1',
         ]);
 
         $submission = MomoPaymentSubmission::query()->firstOrFail();
@@ -173,6 +194,31 @@ class MomoPaymentFlowTest extends TestCase
 
         $this->actingAs($supplier)->post(route('admin.orders.dispatch-to-provider', $order))
             ->assertRedirect();
+    }
+
+    public function test_duplicate_transaction_id_is_rejected(): void
+    {
+        [$agent, $buyer, $bundle] = $this->agentShopFixtures();
+        $buyer->update(['paystack_checkout_only' => true]);
+
+        $payload = [
+            'confirm' => true,
+            'payment_method' => 'momo',
+            'items' => [
+                [
+                    'network' => 'MTN',
+                    'phone_number' => '0244123456',
+                    'bundle_package_id' => $bundle->id,
+                ],
+            ],
+            'momo_transaction_id' => 'DUPLICATE01',
+        ];
+
+        $this->actingAs($buyer)->post(route('buyer.orders.store'), $payload)->assertRedirect();
+
+        $this->actingAs($buyer)->post(route('buyer.orders.store'), $payload)
+            ->assertRedirect()
+            ->assertSessionHasErrors('momo_transaction_id');
     }
 
     private function supplier(): User

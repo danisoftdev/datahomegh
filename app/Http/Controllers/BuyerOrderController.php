@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\InsufficientBalanceException;
+use App\Models\MomoPaymentSubmission;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
@@ -332,7 +333,7 @@ class BuyerOrderController extends Controller
     private function submitMomoCheckout(Request $request, User $user, array $lines): RedirectResponse
     {
         $request->validate([
-            'momo_receipt' => ['required', 'image', 'max:5120'],
+            'momo_transaction_id' => ['required', 'string', 'min:6', 'max:64'],
         ]);
 
         $user->loadMissing('agent');
@@ -344,14 +345,24 @@ class BuyerOrderController extends Controller
         }
 
         try {
-            $this->momoCheckoutService->placeAgentShopOrderWithReceipt($user, $lines, $request->file('momo_receipt'));
+            $submission = $this->momoCheckoutService->placeAgentShopOrderWithClaim(
+                $user,
+                $lines,
+                (string) $request->input('momo_transaction_id'),
+            );
         } catch (InvalidArgumentException $e) {
-            return back()->withInput()->withErrors(['order' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['momo_transaction_id' => $e->getMessage()]);
         }
 
-        $message = count($lines) > 1
-            ? __(':count orders submitted. We will process them after your MoMo payment is verified.', ['count' => count($lines)])
-            : __('Order submitted. We will process it after your MoMo payment is verified.');
+        $autoApproved = $submission->status === MomoPaymentSubmission::STATUS_APPROVED;
+
+        $message = $autoApproved
+            ? (count($lines) > 1
+                ? __(':count orders placed. Your MoMo payment was claimed and orders are processing.', ['count' => count($lines)])
+                : __('Order placed. Your MoMo payment was claimed and the order is processing.'))
+            : (count($lines) > 1
+                ? __(':count orders submitted. We will process them after your MoMo payment is verified.', ['count' => count($lines)])
+                : __('Order submitted. We will process it after your MoMo payment is verified.'));
 
         return redirect()->route('buyer.orders.index')->with('status', $message);
     }
